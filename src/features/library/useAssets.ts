@@ -7,6 +7,7 @@ export function useAssets(assets: AudioAsset[], updateLibrary: UpdateLibrary) {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [newTagName, setNewTagName] = useState("");
+  const [skippedFiles, setSkippedFiles] = useState(0);
 
   const [draft, setDraft] = useState<(AssetFormValues & { id: number }) | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
@@ -35,8 +36,8 @@ export function useAssets(assets: AudioAsset[], updateLibrary: UpdateLibrary) {
     const files = Array.from(event.target.files ?? []);
     const imported = importAudio(files, assets);
     event.target.value = "";
+    setSkippedFiles(files.length - imported.length);
     if (imported.length) updateLibrary((current) => [...imported, ...current]);
-    else if (files.length) alert("Please select WAV or MP3 audio files.");
   }
   function startEditing(asset: AudioAsset) {
     setDraft({
@@ -119,6 +120,7 @@ export function useAssets(assets: AudioAsset[], updateLibrary: UpdateLibrary) {
     categoryFilter,
     setCategoryFilter,
     importFiles,
+    skippedFiles,
     selection: {
       selected,
       toggleAssetSelection,

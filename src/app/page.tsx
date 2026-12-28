@@ -52,7 +52,14 @@ function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Li
           before saving.
         </p>
       )}
-      {preferenceError && <p role="alert">Preferences could not be saved.</p>}
+      {preferenceError && (
+        <div role="alert" className="bg-red-50 p-4 text-red-950">
+          <p>Preferences could not be saved.</p>
+          <button className="underline" onClick={preferences.retryPreferences}>
+            Retry preferences
+          </button>
+        </div>
+      )}
       {save.status === "failed" && (
         <div role="alert" className="bg-red-50 p-4 text-red-950">
           <p>Changes not saved. {save.failure}</p>

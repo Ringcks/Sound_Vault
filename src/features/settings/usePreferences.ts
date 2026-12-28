@@ -19,25 +19,44 @@ function readPlaybackPreferences(): Playback {
 }
 
 export function usePreferences(initialTheme: string | null) {
-  const [theme, setTheme] = useState<"light" | "dark">(initialTheme === "dark" ? "dark" : "light");
-  const [playback, setPlayback] = useState<Playback>(readPlaybackPreferences);
-  const [preferenceError, setPreferenceError] = useState(false);
+  const [theme, applyTheme] = useState<"light" | "dark">(initialTheme === "dark" ? "dark" : "light");
+  const [playback, applyPlayback] = useState<Playback>(readPlaybackPreferences);
+  const [pending, setPending] = useState<Record<string, string>>({});
+
   useEffect(() => {
     document.documentElement.dataset.soundvaultTheme = theme;
-    try {
-      localStorage.setItem("soundvault-theme", theme);
+  }, [theme]);
 
-      localStorage.setItem("soundvault-playback-preferences", JSON.stringify(playback));
-    } catch {
-      queueMicrotask(() => setPreferenceError(true));
+  // Never write defaults on mount or overwrite another tab's unrelated setting.
+  function save(changes: Record<string, string>) {
+    const failed: Record<string, string> = {};
+    for (const [key, value] of Object.entries(changes)) {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        failed[key] = value;
+      }
     }
-  }, [theme, playback]);
+    setPending(failed);
+  }
+
+  function setTheme(value: "light" | "dark") {
+    applyTheme(value);
+    save({ ...pending, "soundvault-theme": value });
+  }
+
+  function setPlayback(value: Playback) {
+    applyPlayback(value);
+    save({ ...pending, "soundvault-playback-preferences": JSON.stringify(value) });
+  }
+
   return {
     theme,
     setTheme,
     playback,
     setPlayback,
-    preferenceError,
+    preferenceError: Object.keys(pending).length > 0,
+    retryPreferences: () => save(pending),
     resetPlaybackPreferences: () => setPlayback(defaults),
   };
 }

@@ -6,11 +6,15 @@ async function library(page: Page) {
   await expect(page.getByText(/Saved in this browser|Library loaded from this browser/)).toBeVisible();
 }
 
-async function importClip(page: Page) {
+function silentClip(name = "test-clip.wav") {
   // 100 ms of mono PCM silence, 8 kHz.
   const buffer = Buffer.alloc(844, 128);
   Buffer.from("524946464403000057415645666d74201000000001000100401f0000401f0000010008006461746120030000", "hex").copy(buffer);
-  await page.locator('input[type=file]').setInputFiles({ name: "test-clip.wav", mimeType: "audio/wav", buffer });
+  return { name, mimeType: "audio/wav", buffer };
+}
+
+async function importClip(page: Page) {
+  await page.locator('input[type=file]').setInputFiles(silentClip());
   await expect(page.getByText("test clip", { exact: true })).toBeVisible();
   await expect(page.getByText(/Saved in this browser/)).toBeVisible();
 }
@@ -369,4 +373,86 @@ test("metadata export preserves file details without audio or preview URLs", asy
     expect.objectContaining({ fileName: "test-clip.wav", audioSizeBytes: 844 }),
   );
   expect(content).not.toMatch(/fileData|previewUrl/);
+});
+
+test("mixed import reports rejected files and keeps valid clips playable", async ({ page }) => {
+  await library(page);
+  await page
+    .locator("input[type=file]")
+    .setInputFiles([
+      silentClip(),
+      { name: "blank.wav", mimeType: "audio/wav", buffer: Buffer.alloc(0) },
+      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("text") },
+    ]);
+  await expect(page.getByText(/Skipped 2 files/)).toBeVisible();
+  await expect(page.locator("audio")).toHaveCount(1);
+  await library(page);
+  await expect(page.locator("tbody tr")).toHaveCount(4);
+  const audio = page.locator("audio");
+  await audio.evaluate(async (element: HTMLAudioElement) => {
+    element.muted = true;
+    element.loop = true;
+    await element.play();
+  });
+  await expect(page.getByText("Playing preview")).toBeVisible();
+  await audio.evaluate((element: HTMLAudioElement) => element.pause());
+  await expect(page.getByText("Ready to preview")).toBeVisible();
+});
+
+test("unplayable audio reports a decode error without removing the record", async ({ page }) => {
+  await library(page);
+  await page.locator("input[type=file]").setInputFiles({
+    name: "broken.wav",
+    mimeType: "audio/wav",
+    buffer: Buffer.from("broken media"),
+  });
+  await expect(page.getByText(/Unable to play/)).toBeVisible();
+  await library(page);
+  await expect(page.getByText("broken.wav")).toBeVisible();
+  await expect(page.getByText(/Unable to play/)).toBeVisible();
+});
+
+test("invalid project names and blank edits leave persisted data unchanged", async ({ page }) => {
+  await library(page);
+  const messages: string[] = [];
+  page.on("dialog", async (dialog) => {
+    messages.push(dialog.message());
+    await dialog.accept();
+  });
+  await page.locator("tr").filter({ hasText: "Old Wooden" }).getByText("Edit").click();
+  await page.getByPlaceholder("e.g. Old Wooden Door Creak").fill("   ");
+  await page.getByText("Save Changes").click();
+  await page.getByText("Cancel", { exact: true }).click();
+  await page.locator("nav").getByText("Game Projects").click();
+  for (const name of ["  ", " Horror Prototype ", "Unassigned"]) {
+    await page.getByPlaceholder("Enter project name...").fill(name);
+    await page.getByText("+ Create Project", { exact: true }).click();
+  }
+  expect(messages).toEqual([
+    "Please enter an asset name.",
+    "Please enter a project name.",
+    "This project already exists.",
+    "This project already exists.",
+  ]);
+  await library(page);
+  await expect(page.getByLabel("Select Old Wooden Door Creak")).toBeVisible();
+  await page.locator("nav").getByText("Game Projects").click();
+  await expect(page.getByText("2 saved project(s)")).toBeVisible();
+});
+
+test("filtered bulk deletion preserves the other categories after reload", async ({ page }) => {
+  await library(page);
+  await page.getByLabel("Select Old Wooden Door Creak").check();
+  await page.getByLabel("Change category of selected assets").selectOption("Footsteps");
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await page.getByText("Clear Selection").click();
+  await page.getByLabel("Filter by audio category").selectOption("Footsteps");
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await page.getByLabel("Select all filtered audio assets").check();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("Delete Selected", { exact: true }).click();
+  await expect(page.getByText(/Showing 0 of 1/)).toBeVisible();
+  await library(page);
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByLabel("Select Low Ambient Drone")).toBeVisible();
 });

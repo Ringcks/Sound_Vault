@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "playwright test",
+    "test": "npm run test:unit && npm run test:browser",
+    "test:unit": "node --test --test-concurrency=1 tests/unit/*.test.mjs",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" tests/unit/*.test.mjs",
+    "test:browser": "playwright test",
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",

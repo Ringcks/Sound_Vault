@@ -52,7 +52,7 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
 
 ### Prerequisites
 
-- Node.js 20.9.0 or later
+- Node.js 24.x for development and tests (the unit runner loads TypeScript directly)
 - npm (included with Node.js)
 
 ### Installation
@@ -99,20 +99,44 @@ Asset and project actions send changes to [useLibraryUpdates](src/features/libra
 
 ## Development checks
 
-Run these commands from the repository root.
+Run these commands from the repository root after `npm ci`. Install the Chromium test browser once, then run the checks in sequence.
+
+```sh
+npx playwright install chromium
+npm run lint -- --max-warnings=0
+npm run typecheck
+npm run build
+npm test
+```
+
+Rebuild after editing application code. Browser tests start the latest production build. To use an installed Microsoft Edge instead of downloading Chromium, set `$env:PLAYWRIGHT_CHANNEL = "msedge"` in PowerShell before running the tests.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run lint` | Check source files with ESLint |
 | `npm run typecheck` | Generate Next.js route types and check TypeScript |
 | `npm run build` | Create a production build |
-| `npm test` | Run Playwright against the most recent production build |
+| `npm test` | Run unit tests followed by the browser suite |
+| `npm run test:unit` | Run Node unit tests without a build or browser |
+| `npm run test:coverage` | Run unit tests with Node's experimental V8 coverage report |
+| `npm run test:browser` | Run browser integration and end-to-end tests |
+| `npm audit` and `npm audit --omit=dev` | Check all dependencies and production dependencies separately |
 
-### Browser regression tests
+### Testing strategy
 
-Install the test browser once with `npx playwright install chromium`. Run `npm run build` after source changes, then `npm test`. To use an installed Microsoft Edge instead, set `$env:PLAYWRIGHT_CHANNEL = "msedge"` in PowerShell before running the tests.
+- [Unit tests](tests/unit/assets.test.mjs) check search, filtering, metadata edits, file selection and ID collisions. Coverage reports only the source modules exercised by these tests. They exclude UI and browser storage paths.
+- [Storage integration tests](tests/storage.spec.ts) use real browser storage, including malformed records, preference write failures and concurrent tabs.
+- [Library workflows](tests/library.spec.ts) exercise imports, playback, editing, bulk actions, project management, export and recovery after storage errors. A muted, synthetic WAV verifies actual play and pause events without changing system volume.
 
-Playwright starts a temporary server at `127.0.0.1:3217`. Tests use isolated browser contexts and synthetic audio. They cover imports, reloads, project changes, targeted writes, failed transactions, stale tabs and recovery of older libraries.
+Playwright uses one worker, fresh browser contexts and a dedicated server at `127.0.0.1:3217`. It refuses to reuse an existing server. Tests that simulate deletion or corrupt data operate only on disposable fixtures. For a failed run, open the trace with `npx playwright show-trace <path-to-trace.zip>` using the path printed by Playwright.
+
+### Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatches. One Ubuntu job installs the locked dependencies, checks both audit scopes, runs strict ESLint, type checking and unit coverage, builds the app and runs Playwright in Chromium. High or critical audit findings fail the job. Browser failures retain traces and screenshots for seven days. The workflow has read-only repository permissions and no deployment step.
+
+### Coverage limits
+
+The suite checks WAV playback and MP3 file selection. MP3 decoding, physical audio output, Firefox, Safari, real disk exhaustion and browser crashes are untested. An extension or MIME check cannot guarantee a file is playable. The preview reports decoding failures and keeps the record available. JSON export contains metadata only. Full library restoration is unavailable.
 
 ## Storage and limitations
 

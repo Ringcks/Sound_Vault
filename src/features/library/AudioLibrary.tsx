@@ -65,6 +65,12 @@ export function AudioLibrary({
         </div>
       </div>
 
+      {browser.skippedFiles > 0 && (
+        <p role="alert" className="mb-4 text-sm font-medium">
+          Skipped {browser.skippedFiles} {browser.skippedFiles === 1 ? "file" : "files"}. Choose non-empty WAV
+          or MP3 files.
+        </p>
+      )}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-200 p-5 xl:flex-row xl:items-center">
           <div>
@@ -108,7 +114,7 @@ export function AudioLibrary({
         <AssetTable browser={browser} playback={playback} />
       </section>
       <p className="mt-6 text-center text-xs text-slate-400">
-        SoundVault · Imported files stay in your browser session · Built with Next.js and TypeScript
+        SoundVault · Imported files stay in this browser · Built with Next.js and TypeScript
       </p>
       <p className="mt-2 text-center text-xs text-slate-400">
         {storageMessage}. Audio and metadata are stored locally in this browser. Keep backups of important

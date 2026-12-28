@@ -14,8 +14,9 @@ export function filterAssets(assets: AudioAsset[], search: string, category: str
 export function importAudio(files: File[], assets: AudioAsset[]): AudioAsset[] {
   const selectedFiles = files.filter(
     (file) =>
-      /\.(wav|mp3)$/i.test(file.name) ||
-      ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"].includes(file.type),
+      file.size > 0 &&
+      (/\.(wav|mp3)$/i.test(file.name) ||
+        ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"].includes(file.type)),
   );
   // Keep legacy numeric IDs and allocate unique values within this batch.
   const used = new Set(assets.map((asset) => asset.id));
@@ -51,10 +52,14 @@ export function editDetails(asset: AudioAsset, editAsset: AssetFormValues): Audi
     name: editAsset.name.trim(),
     category: editAsset.category,
     project: editAsset.project.trim() || "Unassigned",
-    tags: editAsset.tags
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
+    tags: [
+      ...new Set(
+        editAsset.tags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+      ),
+    ],
     notes: editAsset.notes.trim(),
   };
 }

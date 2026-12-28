@@ -92,6 +92,13 @@ Run these commands from the repository root.
 | `npm run lint` | Check source files with ESLint |
 | `npm run typecheck` | Generate Next.js route types and check TypeScript |
 | `npm run build` | Create a production build |
+| `npm test` | Run Playwright against the most recent production build |
+
+### Browser regression tests
+
+Install the test browser once with `npx playwright install chromium`. Run `npm run build` after source changes, then `npm test`. To use an installed Microsoft Edge instead, set `$env:PLAYWRIGHT_CHANNEL = "msedge"` in PowerShell before running the tests.
+
+Playwright starts a temporary server at `127.0.0.1:3217`. Tests use isolated browser contexts and synthetic audio. They cover imports, reloads, project changes, targeted writes, failed transactions, stale tabs and recovery of older libraries.
 
 ## Storage and limitations
 
@@ -100,6 +107,12 @@ SoundVault currently stores audio assets and project information locally in the 
 IndexedDB stores imported audio and asset metadata. Local storage holds the saved project list, theme, and playback preferences.
 
 Libraries are specific to the browser profile and site address, including the port. Clearing site data can erase your library. Keep the original audio files. There is no server backup or cross-device sync.
+
+Use a modern browser with IndexedDB, local storage and Web Locks on HTTPS or localhost. Close older versions of SoundVault before editing. The library waits for a successful read before enabling edits. Only new databases receive demo records.
+
+If saving fails, keep the tab open and retry after addressing the error. Reloading discards the pending change. If another tab has saved changes, reload to see them before editing again. These checks coordinate tabs running this version of SoundVault.
+
+Audio changes in a batch share one IndexedDB transaction. Project names are also stored in local storage, which cannot participate in that transaction. SoundVault restores the previous list on a reported write failure and includes project names found on assets when loading. A browser crash between writes can still leave the list out of sync. Unreadable project lists are backed up under a `soundvault-projects-backup-...` key before replacement.
 
 ## Project Background
 

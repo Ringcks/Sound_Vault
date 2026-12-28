@@ -1,0 +1,278 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function library(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Audio Library" }).click();
+  await expect(page.getByText(/Saved in this browser|Library loaded from this browser/)).toBeVisible();
+}
+
+async function importClip(page: Page) {
+  // 100 ms of mono PCM silence, 8 kHz.
+  const buffer = Buffer.alloc(844, 128);
+  Buffer.from("524946464403000057415645666d74201000000001000100401f0000401f0000010008006461746120030000", "hex").copy(buffer);
+  await page.locator('input[type=file]').setInputFiles({ name: "test-clip.wav", mimeType: "audio/wav", buffer });
+  await expect(page.getByText("test clip", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+}
+
+test("import, preview, search and reload", async ({ page }) => {
+  await library(page);
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+  await importClip(page);
+  await library(page);
+  await page.getByRole("searchbox").fill("test clip");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("audio")).toHaveJSProperty("duration", 0.1);
+});
+
+test("deleting all assets stays empty after reload", async ({ page }) => {
+  await library(page);
+  await page.getByLabel("Select all filtered audio assets").check();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByText("Delete Selected", { exact: true }).click();
+  await expect(page.getByText(/Showing 0 of 0/)).toBeVisible();
+  await library(page);
+  await expect(page.getByText(/Showing 0 of 0/)).toBeVisible();
+});
+
+test("a failed read never replaces a saved clip with demos", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.failedOnce) return;
+    sessionStorage.failedOnce = "true";
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (name, version) {
+      IDBFactory.prototype.open = open;
+      if (name === "soundvault-library") throw new Error("Simulated read failure");
+      return open.call(this, name, version);
+    };
+  });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Open Audio Library" })).toHaveCount(0);
+  await page.getByText("Retry loading").click();
+  await page.getByText("Open Audio Library").click();
+  await expect(page.locator("audio")).toHaveCount(1);
+});
+
+test("single deletion clears selection and only deletes its own record", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.evaluate(() => {
+    const proto = IDBObjectStore.prototype;
+    const remove = proto.delete;
+    proto.clear = proto.put = () => { throw Error("Unexpected rewrite"); };
+    proto.delete = function (key) {
+      sessionStorage.deleted = String(key);
+      return remove.call(this, key);
+    };
+  });
+  await page.getByLabel("Select Old Wooden Door Creak").check();
+  page.once("dialog", d => d.accept());
+  await page.locator("tr").filter({ hasText: "Old Wooden" }).getByText("Delete").click();
+  await expect(page.getByText("Delete Selected")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.deleted)).toBe("1");
+  await library(page);
+  await expect(page.locator("audio")).toHaveJSProperty("duration", 0.1);
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+});
+
+test("project assignment, rename and removal preserve audio", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.getByLabel("Select test clip").check();
+  await page.getByPlaceholder("New project name").fill("Haunted");
+  await page.getByText("Assign New Project").click();
+  await expect(page.getByLabel("Assign project to selected assets").locator("option[value=Haunted]")).toHaveCount(1);
+  await library(page);
+  await page.getByRole("button", { name: /Game Projects/ }).click();
+  const card = (name: string) => page.getByRole("heading", { name, exact: true }).locator("..");
+  await expect(card("Haunted")).toContainText("1 audio asset");
+  page.once("dialog", d => d.accept("Ghost"));
+  await card("Haunted").getByText("Rename").click();
+  await expect(card("Ghost")).toContainText("1 audio asset");
+  page.once("dialog", d => d.accept());
+  await card("Ghost").getByText("Delete").click();
+  await expect(card("Ghost")).toHaveCount(0);
+  await library(page);
+  await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Unassigned");
+  await expect(page.locator("audio")).toHaveJSProperty("duration", 0.1);
+});
+
+test("a failed bulk edit rolls back earlier writes and can be retried", async ({ page }) => {
+  await library(page);
+  await page.evaluate(() => {
+    const proto = IDBObjectStore.prototype;
+    const put = proto.put;
+    let writes = 0;
+    proto.put = function (value) {
+      if (++writes === 2) {
+        proto.put = put;
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      return put.call(this, value);
+    };
+  });
+  await page.getByLabel("Select all filtered audio assets").check();
+  await page.getByLabel("Change category of selected assets").selectOption("Voice");
+  await expect(page.getByRole("alert").filter({ hasText: "Storage full" })).toBeVisible();
+  const check = await page.context().newPage();
+  await library(check);
+  await expect(check.locator("tbody").getByText("Voice")).toHaveCount(0);
+  await page.getByText("Retry save").click();
+  await expect(page.locator("tbody").getByText("Voice")).toHaveCount(3);
+  await library(page);
+  await expect(page.locator("tbody").getByText("Voice")).toHaveCount(3);
+});
+
+test("stale tab cannot overwrite a newer change", async ({ page, context }) => {
+  await library(page);
+  const other = await context.newPage();
+  await library(other);
+  await page.getByLabel("Select Old Wooden Door Creak").check();
+  await page.getByLabel("Change category of selected assets").selectOption("Voice");
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  await other.getByLabel("Select Old Wooden Door Creak").check();
+  await other.getByLabel("Change category of selected assets").selectOption("Impact");
+  await expect(other.getByRole("alert").filter({ hasText: "Another tab" })).toBeVisible();
+  await library(other);
+  await expect(other.locator("tbody").getByText("Voice")).toHaveCount(1);
+});
+
+test("invalid project JSON is preserved and assigned names are recovered", async ({ page }) => {
+  await library(page);
+  await page.evaluate(() => localStorage.setItem("soundvault-projects", "{broken"));
+  await library(page);
+  await expect(page.getByRole("alert").filter({ hasText: "unreadable" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("soundvault-projects"))).toBe("{broken");
+  await importClip(page);
+  expect(await page.evaluate(() => Object.keys(localStorage).some(key =>
+    key.startsWith("soundvault-projects-backup-") && localStorage.getItem(key) === "{broken"
+  ))).toBe(true);
+  await library(page);
+  await page.getByLabel("Select test clip").check();
+  await expect(page.getByLabel("Assign project to selected assets")).toContainText("Horror Prototype");
+});
+
+test("legacy v1 records load without writes and bulk updates touch only selected rows", async ({ page }) => {
+  await page.goto("/icon.svg");
+  await page.evaluate(async () => {
+    localStorage.setItem("soundvault-initialized", "true");
+    localStorage.setItem("soundvault-projects", '["Empty project"]');
+    localStorage.setItem("soundvault-theme", "dark");
+    localStorage.setItem("soundvault-playback-preferences", '{"volume":0.3,"rate":1.5,"loop":true}');
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("soundvault-library", 1);
+      request.onupgradeneeded = () => {
+        const table = request.result.createObjectStore("audio-assets", { keyPath: "id" });
+        for (const id of [1710000000000, 1710000000001]) {
+          table.add({
+            id, name: "Clip " + id, fileName: "legacy.wav", project: "Legacy",
+            tags: [], notes: "", category: "UI", hasAudio: true,
+            fileData: new Blob(["original"]), updatedAt: 1,
+          });
+        }
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => { request.result.close(); resolve(); };
+    });
+  });
+  await page.addInitScript(() => {
+    const proto = IDBObjectStore.prototype;
+    const put = proto.put;
+    proto.put = function (record) {
+      sessionStorage.writes = (sessionStorage.writes || "") + record.id + ",";
+      return put.call(this, record);
+    };
+    proto.clear = () => { throw Error("Unexpected clear"); };
+  });
+  await library(page);
+  await expect(page.locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("html")).toHaveAttribute("data-soundvault-theme", "dark");
+  await expect(page.locator("audio").first()).toHaveJSProperty("volume", 0.3);
+  await page.getByLabel("Select Clip 1710000000000").check();
+  await expect(page.getByLabel("Assign project to selected assets")).toContainText("Empty project");
+  await page.getByLabel("Change category of selected assets").selectOption("Impact");
+  await expect(page.getByText(/Saved in this browser/)).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.writes)).toBe("1710000000000,");
+  const records = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>(resolve => {
+      const request = indexedDB.open("soundvault-library");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const request = db.transaction("audio-assets").objectStore("audio-assets").getAll();
+    await new Promise<void>(resolve => { request.onsuccess = () => resolve(); });
+    db.close();
+    return Promise.all(request.result.map(async item => ({
+      text: await item.fileData.text(), updated: item.updatedAt > 1, preview: "previewUrl" in item,
+    })));
+  });
+  expect(records).toEqual([
+    { text: "original", updated: true, preview: false },
+    { text: "original", updated: false, preview: false },
+  ]);
+});
+
+test("blocked local storage prevents initialization and leaves saved audio intact", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.blockedOnce) return;
+    sessionStorage.blockedOnce = "true";
+    Object.defineProperty(window, "localStorage", { get() { throw Error("Denied"); } });
+  });
+  await page.reload();
+  await expect(page.getByText("Retry loading")).toBeVisible();
+  await expect(page.locator("input[type=file]")).toHaveCount(0);
+  await library(page);
+  await expect(page.locator("audio")).toHaveJSProperty("duration", 0.1);
+});
+
+test("loading blocks imports until the existing library is available", async ({ page, context }) => {
+  await library(page);
+  await importClip(page);
+  const loading = await context.newPage();
+  await page.evaluate(() => {
+    void navigator.locks.request("soundvault-library", () =>
+      new Promise<void>(resolve => window.addEventListener("release-library", () => resolve(), { once: true }))
+    );
+  });
+  await loading.goto("/");
+  await expect(loading.getByText("Loading SoundVault...")).toBeVisible();
+  await expect(loading.locator("input[type=file]")).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("release-library")));
+  await loading.getByText("Open Audio Library").click();
+  await expect(loading.locator("audio")).toHaveJSProperty("duration", 0.1);
+});
+
+test("filtered deletion warns about hidden assets and respects cancellation", async ({ page }) => {
+  await library(page);
+  await page.getByLabel("Select all filtered audio assets").check();
+  await page.getByRole("searchbox").fill("door");
+  const prompt = page.waitForEvent("dialog");
+  const click = page.getByText("Delete Selected").click();
+  const dialog = await prompt;
+  const message = dialog.message();
+  await dialog.dismiss();
+  await click;
+  expect(message).toContain("2 hidden");
+  await page.getByRole("searchbox").clear();
+  await expect(page.locator("tbody input:checked")).toHaveCount(3);
+  await library(page);
+  await expect(page.locator("tbody tr")).toHaveCount(3);
+});
+
+test("a failed project change restores both the catalog and linked records", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function () { throw Error("Write failed"); };
+  });
+  await page.getByLabel("Select test clip").check();
+  await page.getByPlaceholder("New project name").fill("Pending");
+  await page.getByText("Assign New Project").click();
+  await expect(page.getByText(/Changes not saved. Write failed/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("soundvault-projects"))).not.toContain("Pending");
+  await library(page);
+  await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Unassigned");
+});

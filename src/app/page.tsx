@@ -1,23 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { ChangeEvent, FormEvent } from "react";
 
-type AudioAsset = {
-    id: number;
-    name: string;
-    fileName: string;
-    category: string;
-    project: string;
-    tags: string[];
-    notes: string;
-    createdAt?: number;
-    updatedAt?: number;
-    previewUrl?: string;
-    fileData?: Blob;
-    hasAudio: boolean;
-};
+import { loadLibrary, saveLibrary, releasePreviews, type AudioAsset, type Library } from "./library";
 
 const initialAssets: AudioAsset[] = [
     { id: 1, name: "Old Wooden Door Creak", fileName: "No file imported yet", category: "Foley", project: "Horror Prototype", tags: ["door", "wood", "creak"], notes: "Long creak for an abandoned building.", hasAudio: false },
@@ -26,73 +13,6 @@ const initialAssets: AudioAsset[] = [
 ];
 
 const categories = ["Ambience", "Foley", "Footsteps", "Impact", "UI", "Music", "Voice", "Creature", "Other"];
-
-const DB_NAME = "soundvault-library";
-
-const DB_STORE = "audio-assets";
-
-function openSoundVaultDB(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 1);
-        request.onupgradeneeded = () => {
-            const db = request.result;
-            if (!db.objectStoreNames.contains(DB_STORE)) {
-                db.createObjectStore(DB_STORE, { keyPath: "id" });
-            }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-}
-
-async function readSavedAssets(): Promise<AudioAsset[]> {
-    const db = await openSoundVaultDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction(DB_STORE, "readonly");
-        const request = transaction.objectStore(DB_STORE).getAll();
-        request.onsuccess = () => {
-            const savedAssets = (request.result as AudioAsset[]).map((asset) => ({
-                ...asset,
-                previewUrl: asset.fileData
-                    ? URL.createObjectURL(asset.fileData)
-                    : undefined,
-                hasAudio: Boolean(asset.fileData),
-            }));
-            db.close();
-            resolve(savedAssets);
-        };
-        request.onerror = () => {
-            db.close();
-            reject(request.error);
-        };
-    });
-}
-
-async function writeSavedAssets(assets: AudioAsset[]): Promise<void> {
-    const db = await openSoundVaultDB();
-    return new Promise((resolve, reject) => {
-        const transaction = db.transaction(DB_STORE, "readwrite");
-        const store = transaction.objectStore(DB_STORE);
-        store.clear();
-        assets.forEach((asset) => {
-            const storedAsset = { ...asset };
-            delete storedAsset.previewUrl;
-            store.put(storedAsset);
-        });
-        transaction.oncomplete = () => {
-            db.close();
-            resolve();
-        };
-        transaction.onerror = () => {
-            db.close();
-            reject(transaction.error);
-        };
-        transaction.onabort = () => {
-            db.close();
-            reject(transaction.error);
-        };
-    });
-}
 
 type AssetFormValues = {
     name: string;
@@ -104,12 +24,39 @@ type AssetFormValues = {
 
 const emptyForm: AssetFormValues = { name: "", category: "Foley", project: "", tags: "", notes: "" };
 
-const subscribeToHydration = () => () => {};
-
 export default function Home() {
-    // Browser storage is available only after hydration.
-    const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-    return hydrated ? <Workspace /> : <main role="status">Loading SoundVault...</main>;
+    const [library, setLibrary] = useState<Library | null>(null);
+    const [failed, setFailed] = useState(false);
+    const previews = useRef<AudioAsset[]>([]);
+
+    function showLibrary(result: Library) {
+        previews.current = result.assets;
+        setLibrary(result);
+    }
+
+    useEffect(() => {
+        let cancelled = false;
+        loadLibrary(initialAssets).then(result => {
+            if (cancelled) releasePreviews(result.assets);
+            else showLibrary(result);
+        }).catch(error => {
+            console.error("Library unavailable", error);
+            if (!cancelled) setFailed(true);
+        });
+        return () => {
+            cancelled = true;
+            releasePreviews(previews.current);
+        };
+    }, []);
+
+    if (failed) return (
+        <main className="p-8">
+            <p role="alert">Could not load your library. Editing is disabled to protect saved data. Use HTTPS or localhost, check browser storage permissions and close older SoundVault tabs.</p>
+            <button className="mt-4 rounded bg-indigo-600 p-3 text-white" onClick={() => location.reload()}>Retry loading</button>
+        </main>
+    );
+    if (!library) return <main role="status" className="p-8">Loading SoundVault...</main>;
+    return <Workspace library={library} onSaved={showLibrary} />;
 }
 
 function readPlaybackPreferences() {
@@ -129,10 +76,17 @@ function readPlaybackPreferences() {
     }
 }
 
-function Workspace() {
-    const [assets, setAssets] = useState<AudioAsset[]>(initialAssets);
-    const [storageReady, setStorageReady] = useState(false);
-    const [storageMessage, setStorageMessage] = useState("Loading saved library...");
+function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Library) => void }) {
+    const { assets, projects } = library;
+    const [status, setStatus] = useState<"loaded" | "saving" | "saved" | "failed">("loaded");
+    const [failure, setFailure] = useState("");
+    const [preferenceError, setPreferenceError] = useState(false);
+    const storageMessage = {
+        loaded: "Library loaded from this browser",
+        saving: "Saving changes...",
+        saved: "Saved in this browser",
+        failed: "Changes not saved",
+    }[status];
     const [search, setSearch] = useState("");
     const [categoryFilter, setCategoryFilter] = useState("All");
     const [editingId, setEditingId] = useState<number | null>(null);
@@ -141,73 +95,66 @@ function Workspace() {
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [newProjectName, setNewProjectName] = useState("");
     const [newTagName, setNewTagName] = useState("");
-    const [projects, setProjects] = useState<string[]>(() =>
-        JSON.parse(localStorage.getItem("soundvault-projects") || "[]")
-    );
     const [selectedProject, setSelectedProject] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState("overview");
     const [theme, setTheme] = useState<"light" | "dark">(() =>
-        localStorage.getItem("soundvault-theme") === "dark" ? "dark" : "light"
+        library.theme === "dark" ? "dark" : "light"
     );
     const [defaults] = useState(readPlaybackPreferences);
     const [playbackVolume, setPlaybackVolume] = useState(defaults.volume);
     const [playbackRate, setPlaybackRate] = useState(defaults.rate);
     const [loopByDefault, setLoopByDefault] = useState(defaults.loop);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const pending = useRef<Library | null>(null);
     useEffect(() => {
-        let cancelled = false;
-        readSavedAssets()
-            .then((savedAssets) => {
-            if (cancelled) {
-                savedAssets.forEach((asset) => {
-                    if (asset.previewUrl)
-                        URL.revokeObjectURL(asset.previewUrl);
-                });
-                return;
-            }
-            const wasInitialized = window.localStorage.getItem("soundvault-initialized") === "true";
-            setAssets(savedAssets.length > 0 || wasInitialized
-                ? savedAssets
-                : initialAssets);
-            setStorageMessage("Library loaded from this browser");
-        })
-            .catch((error) => {
-            console.error("Could not load SoundVault library:", error);
-            if (!cancelled) {
-                setStorageMessage("Browser storage unavailable; changes may not be saved");
-            }
-        })
-            .finally(() => {
-            if (!cancelled)
-                setStorageReady(true);
-        });
         return () => {
-            cancelled = true;
+            if (pending.current) releasePreviews(pending.current.assets);
         };
     }, []);
+
     useEffect(() => {
-        if (!storageReady)
-            return;
-        writeSavedAssets(assets)
-            .then(() => {
-            window.localStorage.setItem("soundvault-initialized", "true");
-            setStorageMessage("Saved in this browser");
-        })
-            .catch((error) => {
-            console.error("Could not save SoundVault library:", error);
-            setStorageMessage("Could not save library; check available browser storage");
-        });
-    }, [assets, storageReady]);
-    useEffect(() => {
-        localStorage.setItem("soundvault-theme", theme);
         document.documentElement.dataset.soundvaultTheme = theme;
-    }, [theme]);
-    useEffect(() => {
-        localStorage.setItem("soundvault-playback-preferences", JSON.stringify({ volume: playbackVolume, rate: playbackRate, loop: loopByDefault }));
-    }, [playbackVolume, playbackRate, loopByDefault]);
-    useEffect(() => {
-        localStorage.setItem("soundvault-projects", JSON.stringify(projects));
-    }, [projects]);
+        try {
+            localStorage.setItem("soundvault-theme", theme);
+            localStorage.setItem("soundvault-playback-preferences", JSON.stringify({
+                volume: playbackVolume, rate: playbackRate, loop: loopByDefault,
+            }));
+        } catch {
+            queueMicrotask(() => setPreferenceError(true));
+        }
+    }, [theme, playbackVolume, playbackRate, loopByDefault]);
+
+    async function persist(next: Library) {
+        pending.current = next;
+        setStatus("saving");
+        try {
+            const saved = await saveLibrary(library, next);
+            const remaining = new Set(saved.assets.map(asset => asset.id));
+            releasePreviews(assets.filter(asset => !remaining.has(asset.id)));
+            setSelectedIds(ids => ids.filter(id => remaining.has(id)));
+            pending.current = null;
+            onSaved(saved);
+            setStatus("saved");
+        } catch (error) {
+            console.error("Save failed", error);
+            setFailure(error instanceof Error && error.name === "QuotaExceededError"
+                ? "Storage full. Free space without clearing SoundVault site data, then retry."
+                : error instanceof Error ? error.message : "Check browser storage.");
+            setStatus("failed");
+        }
+    }
+
+    function updateLibrary(change: (current: AudioAsset[]) => AudioAsset[], names = projects) {
+        if (pending.current) return;
+        const previous = new Map(assets.map(asset => [asset.id, asset]));
+        const now = Date.now();
+        const updated = change(assets).map(asset => {
+            const old = previous.get(asset.id);
+            return old && old !== asset ? { ...asset, updatedAt: Math.max(now, (old.updatedAt ?? 0) + 1) } : asset;
+        });
+        void persist({ ...library, assets: updated, projects: names });
+    }
+
     const toggleAssetSelection = (id: number) => {
         setSelectedIds((current) => current.includes(id)
             ? current.filter((selectedId) => selectedId !== id)
@@ -249,11 +196,16 @@ function Workspace() {
             event.target.value = "";
             return;
         }
-        const imported: AudioAsset[] = selectedFiles.map((file, index) => {
+        // Keep legacy numeric IDs and allocate unique values within this batch.
+        const used = new Set(assets.map(asset => asset.id));
+        let id = Date.now();
+        const imported: AudioAsset[] = selectedFiles.map((file) => {
+            while (used.has(id)) id++;
+            used.add(id);
             const name = file.name.replace(/\.(wav|mp3)$/i, "").replace(/[.\_-]+/g, " ").replace(/\s+/g, " ").trim();
             const now = Date.now();
             return {
-                id: Date.now() + index,
+                id,
                 name: name || file.name,
                 fileName: file.name,
                 category: "Other",
@@ -267,7 +219,7 @@ function Workspace() {
                 hasAudio: true,
             };
         });
-        setAssets((current) => [...imported, ...current]);
+        updateLibrary((current) => [...imported, ...current]);
         event.target.value = "";
     }
     function startEditing(asset: AudioAsset) {
@@ -280,7 +232,7 @@ function Workspace() {
             alert("Please enter an asset name.");
             return;
         }
-        setAssets((current) => current.map((asset) => asset.id === editingId
+        updateLibrary((current) => current.map((asset) => asset.id === editingId
             ? {
                 ...asset,
                 name: editAsset.name.trim(),
@@ -297,9 +249,7 @@ function Workspace() {
         const asset = assets.find((item) => item.id === id);
         if (!window.confirm(`Remove "${asset?.name ?? "this audio asset"}" from SoundVault? The original audio file on your computer will not be deleted.`))
             return;
-        if (asset?.previewUrl)
-            URL.revokeObjectURL(asset.previewUrl);
-        setAssets((current) => current.filter((item) => item.id !== id));
+        updateLibrary((current) => current.filter((item) => item.id !== id));
         if (editingId === id)
             setEditingId(null);
         if (playingId === id)
@@ -308,16 +258,11 @@ function Workspace() {
     function bulkDeleteAssets() {
         if (selectedIds.length === 0)
             return;
-        const confirmed = window.confirm(`Delete ${selectedIds.length} selected audio asset(s)? The original audio files on your computer will not be deleted.`);
+        const hidden = selectedIds.filter(id => !filteredAssets.some(asset => asset.id === id)).length;
+        const confirmed = window.confirm(`Delete ${selectedIds.length} selected audio asset(s) (${hidden} hidden by filters)? The original audio files on your computer will not be deleted.`);
         if (!confirmed)
             return;
-        const selectedAssets = assets.filter((asset) => selectedIds.includes(asset.id));
-        selectedAssets.forEach((asset) => {
-            if (asset.previewUrl) {
-                URL.revokeObjectURL(asset.previewUrl);
-            }
-        });
-        setAssets((current) => current.filter((asset) => !selectedIds.includes(asset.id)));
+        updateLibrary((current) => current.filter((asset) => !selectedIds.includes(asset.id)));
         if (editingId !== null && selectedIds.includes(editingId)) {
             setEditingId(null);
         }
@@ -329,14 +274,14 @@ function Workspace() {
     function bulkChangeCategory(category: string) {
         if (!category || selectedIds.length === 0)
             return;
-        setAssets((current) => current.map((asset) => selectedIds.includes(asset.id)
+        updateLibrary((current) => current.map((asset) => selectedIds.includes(asset.id)
             ? { ...asset, category }
             : asset));
     }
     function bulkAssignProject(project: string) {
         if (!project.trim() || selectedIds.length === 0)
             return;
-        setAssets((current) => current.map((asset) => selectedIds.includes(asset.id)
+        updateLibrary((current) => current.map((asset) => selectedIds.includes(asset.id)
             ? { ...asset, project: project.trim() }
             : asset));
     }
@@ -346,6 +291,7 @@ function Workspace() {
             alert("Please enter a project name.");
             return;
         }
+        if (project === "Unassigned") return alert("Choose another project name.");
         bulkAssignProject(project);
         setNewProjectName("");
     }
@@ -355,11 +301,11 @@ function Workspace() {
             alert("Please enter a project name.");
             return;
         }
-        if (projects.includes(projectName)) {
+        if (projectName === "Unassigned" || projects.includes(projectName)) {
             alert("This project already exists.");
             return;
         }
-        setProjects([...projects, projectName]);
+        updateLibrary(current => current, [...projects, projectName]);
         setNewProjectName("");
     }
     function renameProject(oldName: string, newName: string) {
@@ -368,24 +314,22 @@ function Workspace() {
             alert("Please enter a new project name.");
             return;
         }
-        if (projects.includes(updatedName)) {
+        if (updatedName === "Unassigned" || projects.includes(updatedName)) {
             alert("This project name already exists.");
             return;
         }
-        setProjects((current) => current.map((project) => project === oldName ? updatedName : project));
-        setAssets((current) => current.map((asset) => asset.project === oldName
+        updateLibrary((current) => current.map((asset) => asset.project === oldName
             ? { ...asset, project: updatedName }
-            : asset));
+            : asset), projects.map(name => name === oldName ? updatedName : name));
     }
     function deleteProject(projectName: string) {
         const confirmed = window.confirm(`Delete project "${projectName}"? Its audio assets will remain in your library but become Unassigned.`);
         if (!confirmed) {
             return;
         }
-        setProjects((current) => current.filter((project) => project !== projectName));
-        setAssets((current) => current.map((asset) => asset.project === projectName
+        updateLibrary((current) => current.map((asset) => asset.project === projectName
             ? { ...asset, project: "Unassigned" }
-            : asset));
+            : asset), projects.filter(name => name !== projectName));
     }
     function bulkAddTag() {
         const tag = newTagName.trim();
@@ -393,7 +337,7 @@ function Workspace() {
             alert("Please enter a tag name.");
             return;
         }
-        setAssets((current) => current.map((asset) => selectedIds.includes(asset.id)
+        updateLibrary((current) => current.map((asset) => selectedIds.includes(asset.id)
             ? {
                 ...asset,
                 tags: asset.tags.includes(tag)
@@ -406,7 +350,7 @@ function Workspace() {
     function bulkRemoveTag(tag: string) {
         if (!tag || selectedIds.length === 0)
             return;
-        setAssets((current) => current.map((asset) => selectedIds.includes(asset.id)
+        updateLibrary((current) => current.map((asset) => selectedIds.includes(asset.id)
             ? {
                 ...asset,
                 tags: asset.tags.filter((existingTag) => existingTag !== tag),
@@ -441,7 +385,15 @@ function Workspace() {
         setPlaybackRate(1);
         setLoopByDefault(false);
     }
-    return (<main className="min-h-screen bg-slate-50 text-slate-900 md:flex">
+    return (<>
+        {library.invalidProjects && <p role="alert">Saved project list unreadable. Showing linked projects only. The original list will be backed up before saving.</p>}
+        {preferenceError && <p role="alert">Preferences could not be saved.</p>}
+        {status === "failed" && <div role="alert" className="bg-red-50 p-4 text-red-950">
+            <p>Changes not saved. {failure}</p>
+            <button className="mr-6 underline" onClick={() => pending.current && persist(pending.current)}>Retry save</button>
+            <button className="underline" onClick={() => location.reload()}>Discard unsaved change and reload</button>
+        </div>}
+        <main inert={status === "saving" || status === "failed"} className="min-h-screen bg-slate-50 text-slate-900 md:flex">
       <style jsx global>{`
         html[data-soundvault-theme="dark"] body { background: #020617; color: #e2e8f0; }
         html[data-soundvault-theme="dark"] main { background: #0f172a !important; color: #e2e8f0 !important; }
@@ -546,7 +498,7 @@ function Workspace() {
                             <button onClick={() => {
                         const confirmed = window.confirm(`Remove "${asset.name}" from "${selectedProject}"?`);
                         if (confirmed) {
-                            setAssets((currentAssets) => currentAssets.map((currentAsset) => currentAsset.id === asset.id
+                            updateLibrary((currentAssets) => currentAssets.map((currentAsset) => currentAsset.id === asset.id
                                 ? { ...currentAsset, project: "Unassigned" }
                                 : currentAsset));
                         }
@@ -590,12 +542,7 @@ function Workspace() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {Array.from(new Set([
-                ...projects,
-                ...assets
-                    .map((asset) => asset.project.trim())
-                    .filter((project) => project && project !== "Unassigned"),
-            ]))
+                {[...projects]
                 .sort((a, b) => a.localeCompare(b))
                 .map((project) => {
                 const assetCount = assets.filter((asset) => asset.project === project).length;
@@ -1009,7 +956,7 @@ function Workspace() {
             </div>
           </div>)}
       </section>
-    </main>);
+    </main></>);
 }
 function AssetForm({ value, onChange, onSubmit, onCancel }: {
     value: AssetFormValues;

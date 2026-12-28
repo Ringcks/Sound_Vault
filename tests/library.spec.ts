@@ -276,3 +276,97 @@ test("a failed project change restores both the catalog and linked records", asy
   await library(page);
   await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Unassigned");
 });
+
+test("drafts, filters and selections survive tab changes and edited metadata persists", async ({ page }) => {
+  await library(page);
+  const filter = page.getByLabel("Filter by audio category");
+  await filter.selectOption("Foley");
+  await page.getByRole("searchbox").fill("door");
+  await page.getByLabel("Select Old Wooden Door Creak").check();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const name = page.getByPlaceholder("e.g. Old Wooden Door Creak");
+  await name.fill("Dungeon door");
+  await page.getByPlaceholder("wood, creak, interior").fill("castle, metal");
+  await page.getByPlaceholder("e.g. Horror Prototype").fill("Dungeon");
+  await page.locator("nav").getByText("Settings").click();
+  await page.locator("nav").getByText("Audio Library").click();
+  await expect(name).toHaveValue("Dungeon door");
+  await expect(filter).toHaveValue("Foley");
+  await expect(page.getByRole("searchbox")).toHaveValue("door");
+  await page.getByText("Save Changes").click();
+  await expect(page.getByLabel("Select Dungeon door")).toBeChecked();
+  await library(page);
+  await page.getByRole("searchbox").fill("CASTLE");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody")).toContainText("Dungeon door");
+  await expect(page.getByRole("cell", { name: "Dungeon", exact: true })).toBeVisible();
+});
+
+test("bulk tag changes apply only to selected assets and persist", async ({ page }) => {
+  await library(page);
+  await page.getByLabel("Select Old Wooden Door Creak").check();
+  await page.getByLabel("Select Low Ambient Drone").check();
+  await page.getByPlaceholder("New tag").fill("temp-tag");
+  await page.getByRole("button", { name: "Add Tag" }).click();
+  await expect(page.locator("tbody").getByText("temp-tag")).toHaveCount(2);
+  await library(page);
+  await page.getByLabel("Select Low Ambient Drone").check();
+  await page.getByLabel("Remove tag from selected assets").selectOption("temp-tag");
+  await expect(page.locator("tbody").getByText("temp-tag")).toHaveCount(1);
+  await library(page);
+  await page.getByRole("searchbox").fill("temp-tag");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await expect(page.locator("tbody")).toContainText("Old Wooden Door Creak");
+});
+
+test("playback preferences work in library and project views and reset", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.getByLabel("Select test clip").check();
+  await page.getByLabel("Assign project to selected assets").selectOption("Horror Prototype");
+  await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Horror Prototype");
+  const nav = page.locator("nav");
+  await nav.getByText("Settings").click();
+  await page.getByRole("button", { name: /Dark/ }).click();
+  await page.getByLabel("Default volume").fill("0.4");
+  await page.getByLabel("Default playback speed").selectOption("1.25");
+  await page.getByLabel("Loop audio previews by default").check();
+  await library(page);
+  await expect(page.locator("html")).toHaveAttribute("data-soundvault-theme", "dark");
+  const audio = page.locator("audio");
+  await expect(audio).toHaveJSProperty("playbackRate", 1.25);
+  await expect(audio).toHaveJSProperty("volume", 0.4);
+  await expect(audio).toHaveJSProperty("loop", true);
+  await nav.getByText("Game Projects").click();
+  await page
+    .getByRole("heading", { name: "Horror Prototype" })
+    .locator("..")
+    .getByText("View Assets")
+    .click();
+  await expect(audio).toHaveJSProperty("playbackRate", 1.25);
+  await expect(audio).toHaveJSProperty("loop", true);
+  await nav.getByText("Settings").click();
+  await page.getByText("Reset playback defaults").click();
+  await nav.getByText("Audio Library").click();
+  await expect(audio).toHaveJSProperty("volume", 0.8);
+  await expect(audio).toHaveJSProperty("playbackRate", 1);
+  await expect(audio).toHaveJSProperty("loop", false);
+});
+
+test("metadata export preserves file details without audio or preview URLs", async ({ page }) => {
+  await library(page);
+  await importClip(page);
+  await page.locator("nav").getByText("Settings").click();
+  const download = page.waitForEvent("download");
+  await page.getByText("Export metadata", { exact: true }).click();
+  const stream = await (await download).createReadStream();
+  let content = "";
+  for await (const chunk of stream) content += chunk.toString();
+  const metadata = JSON.parse(content);
+  expect(metadata.formatVersion).toBe(1);
+  expect(metadata.assets).toHaveLength(4);
+  expect(metadata.assets).toContainEqual(
+    expect.objectContaining({ fileName: "test-clip.wav", audioSizeBytes: 844 }),
+  );
+  expect(content).not.toMatch(/fileData|previewUrl/);
+});

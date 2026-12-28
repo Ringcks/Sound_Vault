@@ -83,6 +83,20 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+## Frontend architecture
+
+The [workspace](src/app/page.tsx) switches between four views. It keeps the library and editing hooks mounted so search filters, selections and unsaved form values survive tab changes.
+
+| Module | Responsibility |
+| --- | --- |
+| [Library](src/features/library) | Imports, search, asset forms, selection and bulk actions |
+| [Projects](src/features/projects) | Project lists, details and assignment changes |
+| [Dashboard](src/features/dashboard) | Library statistics and recent activity |
+| [Settings](src/features/settings) | Theme, playback defaults and metadata export |
+| [Shared components](src/components) | Sidebar navigation and audio previews |
+
+Asset and project actions send changes to [useLibraryUpdates](src/features/library/useLibrary.ts). It timestamps edits, manages retries and publishes the saved library to the UI after [storage](src/features/library/storage.ts) confirms the write. Unchanged assets keep their object references so the storage layer can skip them.
+
 ## Development checks
 
 Run these commands from the repository root.

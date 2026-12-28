@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { ChangeEvent, FormEvent } from "react";
 
@@ -75,7 +75,8 @@ async function writeSavedAssets(assets: AudioAsset[]): Promise<void> {
         const store = transaction.objectStore(DB_STORE);
         store.clear();
         assets.forEach((asset) => {
-            const { previewUrl, ...storedAsset } = asset;
+            const storedAsset = { ...asset };
+            delete storedAsset.previewUrl;
             store.put(storedAsset);
         });
         transaction.oncomplete = () => {
@@ -103,7 +104,32 @@ type AssetFormValues = {
 
 const emptyForm: AssetFormValues = { name: "", category: "Foley", project: "", tags: "", notes: "" };
 
+const subscribeToHydration = () => () => {};
+
 export default function Home() {
+    // Browser storage is available only after hydration.
+    const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+    return hydrated ? <Workspace /> : <main role="status">Loading SoundVault...</main>;
+}
+
+function readPlaybackPreferences() {
+    const defaults = { volume: 0.8, rate: 1, loop: false };
+    try {
+        const saved = localStorage.getItem("soundvault-playback-preferences");
+        if (!saved) return defaults;
+        const { volume, rate, loop } = JSON.parse(saved);
+        return {
+            volume: typeof volume === "number" ? Math.min(1, Math.max(0, volume)) : defaults.volume,
+            rate: typeof rate === "number" && [0.5, 0.75, 1, 1.25, 1.5, 2].includes(rate) ? rate : defaults.rate,
+            loop: typeof loop === "boolean" ? loop : defaults.loop,
+        };
+    } catch (error) {
+        console.warn("Could not read SoundVault playback preferences:", error);
+        return defaults;
+    }
+}
+
+function Workspace() {
     const [assets, setAssets] = useState<AudioAsset[]>(initialAssets);
     const [storageReady, setStorageReady] = useState(false);
     const [storageMessage, setStorageMessage] = useState("Loading saved library...");
@@ -115,15 +141,18 @@ export default function Home() {
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [newProjectName, setNewProjectName] = useState("");
     const [newTagName, setNewTagName] = useState("");
-    const [projects, setProjects] = useState<string[]>([]);
-    const [projectsLoaded, setProjectsLoaded] = useState(false);
+    const [projects, setProjects] = useState<string[]>(() =>
+        JSON.parse(localStorage.getItem("soundvault-projects") || "[]")
+    );
     const [selectedProject, setSelectedProject] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState("overview");
-    const [theme, setTheme] = useState<"light" | "dark">("light");
-    const [playbackVolume, setPlaybackVolume] = useState(0.8);
-    const [playbackRate, setPlaybackRate] = useState(1);
-    const [loopByDefault, setLoopByDefault] = useState(false);
-    const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+    const [theme, setTheme] = useState<"light" | "dark">(() =>
+        localStorage.getItem("soundvault-theme") === "dark" ? "dark" : "light"
+    );
+    const [defaults] = useState(readPlaybackPreferences);
+    const [playbackVolume, setPlaybackVolume] = useState(defaults.volume);
+    const [playbackRate, setPlaybackRate] = useState(defaults.rate);
+    const [loopByDefault, setLoopByDefault] = useState(defaults.loop);
     const fileInputRef = useRef<HTMLInputElement>(null);
     useEffect(() => {
         let cancelled = false;
@@ -170,59 +199,27 @@ export default function Home() {
         });
     }, [assets, storageReady]);
     useEffect(() => {
-        const savedProjects = localStorage.getItem("soundvault-projects");
-        if (savedProjects) {
-            setProjects(JSON.parse(savedProjects));
-        }
-        setProjectsLoaded(true);
-    }, []);
-    useEffect(() => {
-        const savedTheme = localStorage.getItem("soundvault-theme");
-        if (savedTheme === "light" || savedTheme === "dark")
-            setTheme(savedTheme);
-        const savedPlayback = localStorage.getItem("soundvault-playback-preferences");
-        if (savedPlayback) {
-            try {
-                const preferences = JSON.parse(savedPlayback) as {
-                    volume?: number;
-                    rate?: number;
-                    loop?: boolean;
-                };
-                if (typeof preferences.volume === "number")
-                    setPlaybackVolume(Math.min(1, Math.max(0, preferences.volume)));
-                if (typeof preferences.rate === "number" && [0.5, 0.75, 1, 1.25, 1.5, 2].includes(preferences.rate))
-                    setPlaybackRate(preferences.rate);
-                if (typeof preferences.loop === "boolean")
-                    setLoopByDefault(preferences.loop);
-            }
-            catch (error) {
-                console.warn("Could not read SoundVault playback preferences:", error);
-            }
-        }
-        setPreferencesLoaded(true);
-    }, []);
-    useEffect(() => {
-        if (!preferencesLoaded)
-            return;
         localStorage.setItem("soundvault-theme", theme);
         document.documentElement.dataset.soundvaultTheme = theme;
     }, [theme]);
     useEffect(() => {
-        if (!preferencesLoaded)
-            return;
         localStorage.setItem("soundvault-playback-preferences", JSON.stringify({ volume: playbackVolume, rate: playbackRate, loop: loopByDefault }));
-    }, [playbackVolume, playbackRate, loopByDefault, preferencesLoaded]);
+    }, [playbackVolume, playbackRate, loopByDefault]);
     useEffect(() => {
-        if (!projectsLoaded) {
-            return;
-        }
         localStorage.setItem("soundvault-projects", JSON.stringify(projects));
-    }, [projects, projectsLoaded]);
+    }, [projects]);
     const toggleAssetSelection = (id: number) => {
         setSelectedIds((current) => current.includes(id)
             ? current.filter((selectedId) => selectedId !== id)
             : [...current, id]);
     };
+    const filteredAssets = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return assets.filter((asset) => {
+            const matchesSearch = !query || asset.name.toLowerCase().includes(query) || asset.fileName.toLowerCase().includes(query) || asset.category.toLowerCase().includes(query) || asset.project.toLowerCase().includes(query) || asset.tags.some((tag) => tag.toLowerCase().includes(query)) || asset.notes.toLowerCase().includes(query);
+            return matchesSearch && (categoryFilter === "All" || asset.category === categoryFilter);
+        });
+    }, [assets, search, categoryFilter]);
     const toggleSelectAllFiltered = () => {
         const filteredIds = filteredAssets.map((asset) => asset.id);
         const allSelected = filteredIds.length > 0 &&
@@ -242,16 +239,6 @@ export default function Home() {
         .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) -
         (a.updatedAt ?? a.createdAt ?? 0))
         .slice(0, 5);
-    const projectOptions = Array.from(new Set(assets
-        .map((asset) => asset.project.trim())
-        .filter((project) => project && project !== "Unassigned"))).sort((a, b) => a.localeCompare(b));
-    const filteredAssets = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        return assets.filter((asset) => {
-            const matchesSearch = !query || asset.name.toLowerCase().includes(query) || asset.fileName.toLowerCase().includes(query) || asset.category.toLowerCase().includes(query) || asset.project.toLowerCase().includes(query) || asset.tags.some((tag) => tag.toLowerCase().includes(query)) || asset.notes.toLowerCase().includes(query);
-            return matchesSearch && (categoryFilter === "All" || asset.category === categoryFilter);
-        });
-    }, [assets, search, categoryFilter]);
     const allFilteredSelected = filteredAssets.length > 0 &&
         filteredAssets.every((asset) => selectedIds.includes(asset.id));
     function importFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -273,8 +260,8 @@ export default function Home() {
                 project: "Unassigned",
                 tags: [],
                 notes: "",
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
+                createdAt: now,
+                updatedAt: now,
                 previewUrl: URL.createObjectURL(file),
                 fileData: file,
                 hasAudio: true,
@@ -499,7 +486,7 @@ export default function Home() {
             </button>))}
         </nav>
 
-        <div className="mt-auto hidden border-t border-slate-800 pt-5 text-sm text-slate-400 md:block">Portfolio project · v0.3</div>
+        <div className="mt-auto hidden border-t border-slate-800 pt-5 text-sm text-slate-400 md:block">Portfolio project</div>
       </aside>
 
       <section className="min-w-0 flex-1 p-5 sm:p-8">
@@ -940,7 +927,7 @@ export default function Home() {
               <h3 className="text-lg font-bold">About SoundVault</h3>
               <p className="mt-2 text-sm text-slate-500">A personal audio asset library for organizing and previewing game-development sound effects, ambience, music, and voice assets.</p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-              <span className="text-xs text-slate-400">Version 0.4 · Portfolio Project</span>
+              <span className="text-xs text-slate-400">Portfolio project</span>
               <span className="text-xs text-slate-400">Built with Next.js, React, and TypeScript</span>
               </div>
               </section>

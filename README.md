@@ -4,7 +4,7 @@
 
 SoundVault is a web-based application designed to help game developers and audio creators organize, preview, and manage their sound effect libraries.
 
-Built as a personal portfolio project, SoundVault focuses on making audio asset management more convenient through a clean interface and practical workflow features.
+Import a folder's worth of sound effects, tag clips by purpose, and preview them while choosing sounds for a game. Audio stays in your browser.
 
 ## Features
 
@@ -20,6 +20,7 @@ Built as a personal portfolio project, SoundVault focuses on making audio asset 
 - Change categories in bulk.
 - Assign assets to game projects.
 - Add tags to multiple assets.
+- Remove a tag from selected assets.
 - Delete selected assets.
 
 ### Game Project Organization
@@ -32,6 +33,11 @@ Built as a personal portfolio project, SoundVault focuses on making audio asset 
 - View audio library statistics.
 - Track asset categories and project organization.
 - Access recently added assets.
+
+### Settings and Export
+- Switch between light and dark themes.
+- Set default preview volume, playback speed, and looping.
+- Export project names and asset metadata as JSON. The export excludes audio files and cannot be restored in the app.
 
 ## Technologies Used
 
@@ -46,27 +52,27 @@ Built as a personal portfolio project, SoundVault focuses on making audio asset 
 
 ### Prerequisites
 
-- Node.js
-- npm
+- Node.js 20.9.0 or later
+- npm (included with Node.js)
 
 ### Installation
 
 1. Clone the repository:
 
    ```bash
-   git clone <https://github.com/Ringcks/Sound_Vault.git>
+   git clone https://github.com/Ringcks/Sound_Vault.git
    ```
 
 2. Navigate to the project directory:
 
    ```bash
-   cd soundvault
+   cd Sound_Vault
    ```
 
 3. Install dependencies:
 
    ```bash
-   npm install
+   npm ci
    ```
 
 4. Start the development server:
@@ -77,13 +83,23 @@ Built as a personal portfolio project, SoundVault focuses on making audio asset 
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## Storage
+## Development checks
+
+Run these commands from the repository root.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run lint` | Check source files with ESLint |
+| `npm run typecheck` | Generate Next.js route types and check TypeScript |
+| `npm run build` | Create a production build |
+
+## Storage and limitations
 
 SoundVault currently stores audio assets and project information locally in the browser.
 
-Audio files are imported from the user's computer and stored using IndexedDB, while project information is saved using LocalStorage.
+IndexedDB stores imported audio and asset metadata. Local storage holds the saved project list, theme, and playback preferences.
 
-This version is designed for local use in the browser.
+Libraries are specific to the browser profile and site address, including the port. Clearing site data can erase your library. Keep the original audio files. There is no server backup or cross-device sync.
 
 ## Project Background
 
@@ -100,7 +116,7 @@ The project combines my background in game development with my interest in audio
 
 ## Author
 
-**David Teo**
+**[David Teo](https://github.com/Ringcks)**
 
-Game Development Graduate | Gameplay Programmer
+Game Development graduate from Universiti Tunku Abdul Rahman (UTAR) with six months of internship experience at Nimbus Games and an interest in full-stack software engineering.
 

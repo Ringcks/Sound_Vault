@@ -47,6 +47,7 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
 - **Tailwind CSS** – Styling and responsive layout
 - **IndexedDB** – Local storage for audio assets
 - **LocalStorage** – Persistent game project data
+- **ASP.NET Core 10** – Optional REST API for temporary server projects, with OpenAPI and xUnit tests
 
 ## Getting Started
 
@@ -82,6 +83,23 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
    ```
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+## Optional project API
+
+Browser-only mode remains the default. To try the [ASP.NET Core API](backend/README.md), install the .NET 10 SDK and start the server in one terminal from the repository root.
+
+```sh
+dotnet run --project backend/SoundVault.Api --no-launch-profile -- --urls http://127.0.0.1:5217
+```
+
+In a second PowerShell terminal, set the public API origin before starting Next.js. For production builds, set it before `npm run build`.
+
+```powershell
+$env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5217"
+npm run dev
+```
+
+Open **Game Projects → Server projects** at [localhost:3000](http://localhost:3000). This separate list supports creating, renaming, refreshing and deleting projects. It resets when the API stops. The frontend sends only server project names and IDs. Local projects, audio and browser preferences stay in the browser. Omit the variable and restart or rebuild to hide the server panel.
 
 ## Frontend architecture
 
@@ -132,7 +150,7 @@ Playwright uses one worker, fresh browser contexts and a dedicated server at `12
 
 ### Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatches. One Ubuntu job installs the locked dependencies, checks both audit scopes, runs strict ESLint, type checking and unit coverage, builds the app and runs Playwright in Chromium. High or critical audit findings fail the job. Browser failures retain traces and screenshots for seven days. The workflow has read-only repository permissions and no deployment step.
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatches. One Ubuntu job restores and audits NuGet dependencies, builds and tests the .NET API, checks both npm audit scopes, runs strict ESLint, type checking and unit coverage, builds the app and runs Playwright in Chromium against both servers. NuGet restore warnings and high or critical npm findings fail the job. Browser failures retain traces and screenshots for seven days. The workflow has read-only repository permissions and no deployment step. See [backend verification](backend/README.md#verification) for the integrated test commands.
 
 ### Coverage limits
 

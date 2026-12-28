@@ -1,10 +1,13 @@
 import { defineConfig } from "@playwright/test";
 
 const baseURL = "http://127.0.0.1:3217";
+const testApi = process.env.SOUNDVAULT_TEST_API === "1";
+const apiURL = "http://127.0.0.1:5217";
 
 export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.spec.ts",
+  testIgnore: testApi ? [] : ["**/server-projects.spec.ts"],
   workers: 1,
   forbidOnly: !!process.env.CI,
   use: {
@@ -13,9 +16,21 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  webServer: {
-    command: "npm run start -- --hostname 127.0.0.1 --port 3217",
-    url: baseURL,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: "npm run start -- --hostname 127.0.0.1 --port 3217",
+      url: baseURL,
+      reuseExistingServer: false,
+    },
+    ...(testApi
+      ? [
+          {
+            command: "dotnet run --project backend/SoundVault.Api -c Release --no-build --no-launch-profile",
+            env: { ASPNETCORE_URLS: apiURL, FrontendOrigin: baseURL },
+            url: apiURL + "/api/projects",
+            reuseExistingServer: false,
+          },
+        ]
+      : []),
+  ],
 });

@@ -2,6 +2,8 @@ import type { AudioAsset } from "@/features/library/model";
 import type { Playback } from "@/features/settings/usePreferences";
 import { AudioPreview } from "@/components/AudioPreview";
 import type { ProjectActions } from "@/features/projects/useProjects";
+import { apiEnabled } from "./projectApi";
+import { ServerProjects } from "./ServerProjects";
 
 type ProjectProps = {
   assets: AudioAsset[];
@@ -33,6 +35,7 @@ export function Projects({ assets, actions, selectedProject, setSelectedProject,
         <h2 className="mt-1 text-3xl font-bold tracking-tight">Game Projects</h2>
         <p className="mt-2 text-slate-500">Organize your audio assets by game project.</p>
       </header>
+      {apiEnabled && <ServerProjects />}
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
         <h3 className="font-bold">Create a Project</h3>
         <p className="mt-1 text-sm text-slate-500">Add a project to organize your game audio.</p>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SoundVault.Api/SoundVault.Api.csproj" />
+  <Project Path="SoundVault.Tests/SoundVault.Tests.csproj" />
+</Solution>

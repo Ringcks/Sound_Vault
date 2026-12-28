@@ -15,6 +15,9 @@ jobs:
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_PROJECT_API_URL: http://127.0.0.1:5217
+      SOUNDVAULT_TEST_API: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -25,6 +28,15 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore and audit NuGet dependencies
+        run: dotnet restore backend/SoundVault.slnx -p:NuGetAuditMode=all -warnaserror
+      - name: Build API and test project
+        run: dotnet build backend/SoundVault.slnx -c Release --no-restore -warnaserror
+      - name: Test ASP.NET Core API
+        run: dotnet test backend/SoundVault.slnx -c Release --no-build
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Audit all dependencies

@@ -139,7 +139,7 @@ function Player({
       <audio
         ref={audio}
         src={track.src}
-        crossOrigin={remote ? "anonymous" : undefined}
+        crossOrigin={remote ? "use-credentials" : undefined}
         autoPlay={auto}
         preload={remote && !auto ? "none" : "metadata"}
         onLoadedMetadata={(e) => {

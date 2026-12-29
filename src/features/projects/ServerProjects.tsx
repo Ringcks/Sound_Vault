@@ -1,5 +1,6 @@
 import { confirmAction } from "@/components/confirmAction";
 import { useEffect, useState, type FormEvent } from "react";
+import { Workspace } from "../server/Workspace";
 import { projectApi, type ApiProject } from "./projectApi";
 
 function message(error: unknown) {
@@ -10,6 +11,10 @@ function message(error: unknown) {
 }
 
 export function ServerProjects() {
+  return <Workspace>{({ role }) => <SharedProjects owner={role === "Owner"} canEdit={role !== "Viewer"} />}</Workspace>;
+}
+
+function SharedProjects({ owner, canEdit }: { owner: boolean; canEdit: boolean }) {
   const [projects, setProjects] = useState<ApiProject[]>([]);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -81,6 +86,7 @@ export function ServerProjects() {
       <fieldset disabled={busy} className="mt-4 disabled:opacity-60">
         <form onSubmit={submit} className="flex flex-wrap gap-3">
           <input
+            disabled={!canEdit}
             aria-label="Server project name"
             placeholder="Server project name"
             maxLength={100}
@@ -88,7 +94,7 @@ export function ServerProjects() {
             onChange={(e) => setName(e.target.value)}
             className="min-w-0 basis-full sm:flex-1"
           />
-          <button className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">
+          <button disabled={!canEdit} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">
             {editing ? "Save server name" : "Create server project"}
           </button>
           {editing && (
@@ -104,7 +110,7 @@ export function ServerProjects() {
           {projects.map((project) => (
             <li key={project.id} className="flex items-center gap-4 py-3 text-sm">
               <span className="flex-1 break-all font-medium">{project.name}</span>
-              <button
+              <button hidden={!canEdit}
                 onClick={() => {
                   setEditing(project.id);
                   setName(project.name);
@@ -114,7 +120,7 @@ export function ServerProjects() {
                 Rename
               </button>
               <button
-                className="text-red-500"
+                hidden={!owner} className="text-red-500"
                 onClick={async () => {
                   if (await confirmAction(`Delete server project "${project.name}"?`)) {
                     void mutate(() => projectApi.remove(project.id));

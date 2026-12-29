@@ -26,8 +26,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      NEXT_PUBLIC_PROJECT_API_URL: http://127.0.0.1:5217
-      SOUNDVAULT_TEST_API: "1"
+      NEXT_PUBLIC_PROJECT_API_URL: http://127.0.0.1:5297
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     steps:
       - uses: actions/checkout@v6
@@ -89,7 +88,7 @@ jobs:
           docker compose run --build --rm migrate
           docker compose up -d api web
           # Published ports can reset connections until the app inside starts listening.
-          for url in http://127.0.0.1:5217/api/assets http://127.0.0.1:3000/; do
+          for url in http://127.0.0.1:5217/health http://127.0.0.1:3000/; do
             if ! curl --fail --show-error --silent --retry 10 --retry-all-errors \
                 --max-time 5 --retry-delay 2 --output /dev/null "$url"; then
               echo "::error::Compose readiness check failed for $url"

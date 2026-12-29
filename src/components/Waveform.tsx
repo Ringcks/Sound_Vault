@@ -5,7 +5,7 @@ const cache = new Map<string, Float32Array>();
 async function peaks(src: string, signal: AbortSignal) {
   const cached = cache.get(src);
   if (cached) return cached;
-  const response = await fetch(src, { signal });
+  const response = await fetch(src, { signal, credentials: "include" });
   if (!response.ok) throw Error();
   const bytes = await response.arrayBuffer();
   signal.throwIfAborted();

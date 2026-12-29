@@ -8,6 +8,16 @@ export type ApiProject = {
 export const origin = process.env.NEXT_PUBLIC_PROJECT_API_URL?.replace(/\/+$/, "");
 export const apiEnabled = Boolean(origin);
 
+export async function workspaceFetch(url: string, options: RequestInit) {
+  const headers = new Headers(options.headers);
+  const write = (options.method ?? "GET") !== "GET";
+  if (write) headers.set("X-SoundVault", "1");
+  const response = await fetch(url, { ...options, headers, credentials: "include" });
+  if (!url.includes("/api/account/") && (response.status === 401 || (write && response.ok)))
+    window.dispatchEvent(new Event("workspace-change"));
+  return response;
+}
+
 type Problem = { title?: string; errors?: Record<string, string[]> };
 
 function isProject(value: unknown): value is ApiProject {
@@ -20,7 +30,7 @@ function isProject(value: unknown): value is ApiProject {
 
 async function request(path: string, method = "GET", name?: string, signal?: AbortSignal) {
   if (!origin) throw new Error("Project API is not configured.");
-  const response = await fetch(`${origin}/api/projects${path}`, {
+  const response = await workspaceFetch(`${origin}/api/projects${path}`, {
     method,
     signal: signal ?? AbortSignal.timeout(10000),
     cache: "no-store",

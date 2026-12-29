@@ -4,7 +4,8 @@ import { AudioPreview, Deck } from "@/components/AudioPreview";
 import type { Playback } from "../settings/usePreferences";
 import { categories } from "../library/model";
 import { projectApi, type ApiProject } from "../projects/projectApi";
-import { edit, list, remove, stream, upload, type Clip } from "./assets";
+import { Workspace } from "./Workspace";
+import { download, edit, list, remove, stream, upload, type Clip } from "./assets";
 
 const input = "min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2";
 const primary = "rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50";
@@ -122,6 +123,10 @@ function Editor({
 }
 
 export function ServerLibrary({ playback }: { playback: Playback }) {
+  return <Workspace>{({ role }) => <Clips playback={playback} owner={role === "Owner"} canEdit={role !== "Viewer"} />}</Workspace>;
+}
+
+function Clips({ playback, owner, canEdit }: { playback: Playback; owner: boolean; canEdit: boolean }) {
   const [query, setQuery] = useState("");
   const [reload, setReload] = useState(0);
   const [page, setPage] = useState<Awaited<ReturnType<typeof list>>>();
@@ -213,7 +218,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
         </p>
       )}
       <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
-        <div className={panel}>
+        <div hidden={!canEdit} className={panel}>
           <label className="flex flex-wrap items-center gap-3 font-semibold">
             Upload WAV or MP3 · 25 MiB each
             <input
@@ -221,7 +226,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
               type="file"
               multiple
               accept=".wav,.mp3"
-              disabled={!page}
+              disabled={!page || !canEdit}
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
@@ -310,7 +315,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
                   >
                     Edit selected ({selected.length})
                   </button>
-                  <button className="text-red-600" onClick={() => discard(selected)}>
+                  <button hidden={!owner} className="text-red-600" onClick={() => discard(selected)}>
                     Delete selected
                   </button>
                 </>
@@ -332,6 +337,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
               <article key={a.id} data-selected={selected.includes(a.id)} className={panel}>
                 <input
                   type="checkbox"
+                  disabled={!canEdit}
                   aria-label={"Select " + a.name}
                   checked={selected.includes(a.id)}
                   onChange={(e) =>
@@ -358,8 +364,9 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
                   </div>
                 </div>
 
-                <button onClick={() => setEditing([a])}>Edit</button>
-                <button className="text-red-600" onClick={() => discard([a.id])}>
+                <a className="underline" href={download(a.id)} download aria-label={"Download " + a.name}>Download</a>
+                <button hidden={!canEdit} onClick={() => setEditing([a])}>Edit</button>
+                <button hidden={!owner} className="text-red-600" onClick={() => discard([a.id])}>
                   Delete
                 </button>
               </article>

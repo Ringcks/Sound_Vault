@@ -22,12 +22,15 @@ test("server clips survive reload, stream, filter and delete independently of lo
   test.setTimeout(60000);
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
-    if (["http://127.0.0.1:3217", "http://127.0.0.1:5217"].includes(url.origin)) return route.continue();
+    if (["http://127.0.0.1:3217", "http://127.0.0.1:5297"].includes(url.origin)) return route.continue();
     return route.abort();
   });
   await page.goto("/");
   const tab = (name: string) => page.locator("nav").getByText(name).click();
   await tab("Game Projects");
+  await page.getByLabel("Username", { exact: true }).fill("owner");
+  await page.getByLabel("Password", { exact: true }).fill("Test-only!Audio42");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("Server project name").fill("Cavern");
   await page.getByText("Create server project").click();
   await expect(page.getByRole("listitem").filter({ hasText: "Cavern" })).toBeVisible();
@@ -90,11 +93,58 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await expect(rows).toContainText("Drip");
   await page.getByText("Reset", { exact: true }).click();
   await expect(rows).toHaveCount(2);
+  const pending = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download Drip" }).click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe("water.wav");
+  expect(await file.failure()).toBeNull();
   await page.getByLabel("Select Drip").check();
   await page.getByLabel("Select steps").check();
   await page.getByText("Delete selected").click();
   await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText(/No clips on this page/)).toBeVisible();
+  await tab("Game Projects");
+  await page.getByRole("region", { name: "Server projects" }).getByText("Delete").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("No server projects yet.")).toBeVisible();
   await tab("Audio Library");
   await expect(page.locator("tbody tr")).toHaveCount(3);
+});
+
+test("mobile invitation, viewer access and revocation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    return ["http://127.0.0.1:3217", "http://127.0.0.1:5297"].includes(url.origin)
+      ? route.continue() : route.abort();
+  });
+  await page.goto("/");
+  await page.getByLabel("Navigation").click();
+  await page.locator("nav").getByText("Server Library").click();
+  const workspace = page.getByRole("region", { name: "Shared workspace" });
+  const signIn = async (name: string) => {
+    await workspace.getByLabel("Username", { exact: true }).fill(name);
+    await workspace.getByLabel("Password").fill("Test-only!Audio42");
+    await workspace.getByRole("button", { name: /sign in$/i }).first().click();
+  };
+  await signIn("owner");
+  await workspace.getByText("Members", { exact: true }).click();
+  await workspace.getByLabel("New username").fill("mix.viewer");
+  await workspace.getByText("Create invitation").click();
+  const code = (await workspace.locator("code").innerText()).split(" · ")[1];
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await workspace.getByText("Sign out").click();
+  await workspace.getByText("Use invitation or recovery code").click();
+  await workspace.getByLabel("Activation code").fill(code);
+  await signIn("mix.viewer");
+  await expect(workspace.getByText("mix.viewer · Viewer")).toBeVisible();
+  await expect(page.getByText(/No clips on this page/)).toBeVisible();
+  await expect(page.locator("input[type=file]")).toBeHidden();
+  await expect(workspace.getByText("Members", { exact: true })).toHaveCount(0);
+  await workspace.getByText("Sign out").click();
+  await signIn("owner");
+  await workspace.getByText("Members", { exact: true }).click();
+  await workspace.getByText("Revoke", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(workspace.getByText(/· Revoked/)).toBeVisible();
 });

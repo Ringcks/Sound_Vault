@@ -1,0 +1,28 @@
+.card {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.card :is(form, div) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.card :is(h3, legend) { font-weight: 650; }
+.card :is(p, span) { color: var(--muted); margin: 6px 0; }
+.card [role="alert"] { color: var(--danger); }
+.card :is(form, fieldset, fieldset div) { margin-top: 12px; min-width: 0; }
+.card :is(input, select, button) { min-width: 0; max-width: 100%; padding: 8px 12px; }
+.card button { color: var(--accent); }
+.card .primary { background: var(--solid); color: white; border-radius: 6px; }
+.card code { display: block; user-select: all; color: var(--ink); }
+.card meter { accent-color: var(--accent); }
+@media (max-width: 620px) {
+  .card :is(input, select) { width: 100%; font-size: 16px; }
+  .card button { min-height: 44px; }
+}

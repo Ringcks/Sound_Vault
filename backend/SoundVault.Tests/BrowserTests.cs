@@ -18,11 +18,12 @@ public sealed class BrowserTests(PostgresFixture database) : IClassFixture<Postg
     public async Task BrowserUsesDisposableLibrary()
     {
         Assert.False(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SOUNDVAULT_TEST_POSTGRES")));
-        await using var app = database.Start();
-        app.UseKestrel(options => options.Listen(System.Net.IPAddress.Loopback, 5217));
+        await using var app = database.Start(realAuth: true);
+        app.UseKestrel(options => options.Listen(System.Net.IPAddress.Loopback, 5297));
         using var client = app.CreateClient();
-        Assert.Equal(5217, client.BaseAddress!.Port);
-        using var response = await client.GetAsync("/api/assets");
+        Assert.Equal(5297, client.BaseAddress!.Port);
+        await WorkspaceTests.SeedOwner(app);
+        using var response = await client.GetAsync("/health");
         response.EnsureSuccessStatusCode();
 
         var root = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);

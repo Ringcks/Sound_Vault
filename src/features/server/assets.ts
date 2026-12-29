@@ -1,4 +1,4 @@
-import { origin } from "../projects/projectApi";
+import { origin, workspaceFetch } from "../projects/projectApi";
 
 export type Clip = {
   id: string;
@@ -12,12 +12,16 @@ export type Clip = {
 type Page = { items: Clip[]; total: number; page: number; pageSize: number };
 const url = origin + "/api/assets";
 
+export function download(id: string) {
+  return url + "/" + encodeURIComponent(id) + "/download";
+}
+
 export function stream(id: string) {
   return url + "/" + encodeURIComponent(id) + "/audio";
 }
 
 async function send(path: string, options: RequestInit) {
-  const response = await fetch(url + path, {
+  const response = await workspaceFetch(url + path, {
     cache: "no-store",
     signal: AbortSignal.timeout(60000),
     ...options,

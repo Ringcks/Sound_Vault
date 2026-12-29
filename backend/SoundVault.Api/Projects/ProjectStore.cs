@@ -1,10 +1,16 @@
 namespace SoundVault.Api.Projects;
 
 // Immutable records let callers read a snapshot after the lock is released.
-public sealed class ProjectStore
+public sealed class ProjectStore : IProjectStore
 {
     private readonly Dictionary<Guid, Project> projects = [];
     private readonly Lock gate = new();
+
+    public Task<Project[]> ListAsync() => Task.FromResult(List());
+    public Task<Project?> FindAsync(Guid id) => Task.FromResult(Find(id));
+    public Task<Project> CreateAsync(string name) => Task.FromResult(Create(name));
+    public Task<Project?> RenameAsync(Guid id, string name) => Task.FromResult(Rename(id, name));
+    public Task<bool> DeleteAsync(Guid id) => Task.FromResult(Delete(id));
 
     public Project[] List()
     {

@@ -18,6 +18,7 @@
 /backend/**/obj/
 /backend/**/TestResults/
 /backend/.vs/
+/backend/SoundVault.Api/App_Data/
 
 # next.js
 /.next/

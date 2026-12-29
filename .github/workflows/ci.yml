@@ -13,6 +13,17 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: soundvault_ci
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U soundvault_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       NEXT_PUBLIC_PROJECT_API_URL: http://127.0.0.1:5217
@@ -36,6 +47,8 @@ jobs:
       - name: Build API and test project
         run: dotnet build backend/SoundVault.slnx -c Release --no-restore -warnaserror
       - name: Test ASP.NET Core API
+        env:
+          SOUNDVAULT_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Username=soundvault_ci;Password=ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: dotnet test backend/SoundVault.slnx -c Release --no-build
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high

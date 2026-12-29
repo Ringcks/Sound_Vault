@@ -47,7 +47,8 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
 - **Tailwind CSS** – Styling and responsive layout
 - **IndexedDB** – Local storage for audio assets
 - **LocalStorage** – Persistent game project data
-- **ASP.NET Core 10** – Optional REST API for temporary server projects, with OpenAPI and xUnit tests
+- **ASP.NET Core 10** – Optional project and audio REST API with OpenAPI and xUnit tests
+- **PostgreSQL and EF Core** – Persistent server metadata and relationships, with audio files on disk
 
 ## Getting Started
 
@@ -84,7 +85,7 @@ Import a folder's worth of sound effects, tag clips by purpose, and preview them
 
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## Optional project API
+## Optional server API
 
 Browser-only mode remains the default. To try the [ASP.NET Core API](backend/README.md), install the .NET 10 SDK and start the server in one terminal from the repository root.
 
@@ -99,7 +100,7 @@ $env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5217"
 npm run dev
 ```
 
-Open **Game Projects → Server projects** at [localhost:3000](http://localhost:3000). This separate list supports creating, renaming, refreshing and deleting projects. It resets when the API stops. The frontend sends only server project names and IDs. Local projects, audio and browser preferences stay in the browser. Omit the variable and restart or rebuild to hide the server panel.
+Open **Game Projects → Server projects** at [localhost:3000](http://localhost:3000). This separate list supports creating, renaming, refreshing and deleting projects. Without a database it resets when the API stops. Follow the [PostgreSQL setup](backend/README.md#postgresql-and-audio-storage) for persistent server projects and audio endpoints. The UI sends only server project names and IDs. Local projects, audio and browser preferences stay in the browser. Omit the variable and restart or rebuild to hide the server panel.
 
 ## Frontend architecture
 
@@ -158,7 +159,7 @@ The suite checks WAV playback and MP3 file selection. MP3 decoding, physical aud
 
 ## Storage and limitations
 
-SoundVault currently stores audio assets and project information locally in the browser.
+The browser library is independent of server storage. The REST API can store audio, but the browser does not upload, migrate or synchronize existing libraries.
 
 IndexedDB stores imported audio and asset metadata. Local storage holds the saved project list, theme, and playback preferences.
 

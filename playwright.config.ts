@@ -26,7 +26,8 @@ export default defineConfig({
       ? [
           {
             command: "dotnet run --project backend/SoundVault.Api -c Release --no-build --no-launch-profile",
-            env: { ASPNETCORE_URLS: apiURL, FrontendOrigin: baseURL },
+            // Never inherit a developer's persistent database for browser fixtures.
+            env: { ASPNETCORE_URLS: apiURL, FrontendOrigin: baseURL, ConnectionStrings__SoundVault: "" },
             url: apiURL + "/api/projects",
             reuseExistingServer: false,
           },

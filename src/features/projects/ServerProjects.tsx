@@ -70,7 +70,7 @@ export function ServerProjects() {
     >
       <h3 className="font-bold">Server projects</h3>
       <p className="mt-1 text-sm text-slate-500">
-        Temporary API data clears on server restart. Your browser projects and audio stay separate.
+        Server projects persist when PostgreSQL is configured. Browser projects and audio stay separate.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm font-medium">

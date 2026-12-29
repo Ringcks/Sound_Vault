@@ -78,30 +78,34 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
-      - name: Smoke test local Compose stack
-        env:
-          SV_ADMIN_PASSWORD: ci-admin-${{ github.run_id }}
-          SV_APP_PASSWORD: ci-app-${{ github.run_id }}
+
+  infrastructure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install recovery and browser test tools
         run: |
-          docker compose config --quiet
-          docker compose build api web
-          docker compose run --build --rm migrate
-          docker compose up -d api web
-          # Published ports can reset connections until the app inside starts listening.
-          for url in http://127.0.0.1:5217/health http://127.0.0.1:3000/; do
-            if ! curl --fail --show-error --silent --retry 10 --retry-all-errors \
-                --max-time 5 --retry-delay 2 --output /dev/null "$url"; then
-              echo "::error::Compose readiness check failed for $url"
-              docker compose ps -a
-              docker compose logs --tail=50 api web
-              exit 1
-            fi
-          done
-          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:5217/api/assets)" = 401
-          # Only this throwaway CI workspace ever uses the fixture password.
-          code=$(docker compose run --rm -T api --bootstrap-owner | tail -1)
-          echo "::add-mask::$code"
-          api=http://127.0.0.1:5217/api/account
-          curl -fsS -H 'X-SoundVault: 1' --json "$(jq -n --arg code "$code" '{name:"owner",password:"Test-only!Audio42",code:$code}')" "$api/activate"
-          curl -fsS -c "$RUNNER_TEMP/session" -H 'X-SoundVault: 1' --json '{"name":"owner","password":"Test-only!Audio42"}' "$api/login"
-          curl -fsS -b "$RUNNER_TEMP/session" "$api/session" | jq -e '.role == "Owner"'
+          sudo apt-get update -qq
+          sudo apt-get install -y restic
+          npm ci --no-audit
+          npx playwright install --with-deps chromium
+      - name: Verify native Compose, persistent sessions, encrypted restore and waveforms
+        env:
+          SV_RUNNER: ${{ runner.environment }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: bash .github/scripts/rehearse.sh

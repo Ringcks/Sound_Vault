@@ -1039,7 +1039,14 @@ button.inspect:hover {
 }
 .wave small {
   pointer-events: none;
-  color: white;
+  color: var(--ink);
+  background: var(--base);
+}
+.wave button {
+  color: var(--accent);
+  background: var(--raised);
+  min-height: 34px;
+  padding-inline: 10px;
 }
 @media (min-width: 801px) {
   .folded :is(h1, small, nav span, .mark) {

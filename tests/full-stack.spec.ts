@@ -25,6 +25,10 @@ test("server clips survive reload, stream, filter and delete independently of lo
     if (["http://127.0.0.1:3217", "http://127.0.0.1:5297"].includes(url.origin)) return route.continue();
     return route.abort();
   });
+  const mediaRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/audio")) mediaRequests.push(request.url());
+  });
   await page.goto("/");
   const tab = (name: string) => page.locator("nav").getByText(name).click();
   await tab("Game Projects");
@@ -40,6 +44,7 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await files.setInputFiles([wav("water.wav"), wav("steps.wav")]);
   const rows = page.getByRole("article");
   await expect(rows).toHaveCount(2);
+  expect(mediaRequests).toHaveLength(0);
   await page.getByLabel("Preview volume").fill("0");
   await rows
     .first()
@@ -51,7 +56,7 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await page.getByLabel("Pause preview").click();
   await page.getByLabel("Seek audio").fill("1");
   await expect(audio).toHaveJSProperty("currentTime", 1);
-  await page.getByText("Load waveform").click();
+  expect(mediaRequests).toHaveLength(1);
   await expect
     .poll(() =>
       page

@@ -39,6 +39,39 @@ test("one player decodes actual peaks, seeks and switches between local clips", 
   await page.getByLabel("Previous clip").click();
   await expect(audio).toHaveAttribute("src", src!);
 });
+test("mobile waveform retries a failed decode and reuses peaks after switching clips", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const decode = OfflineAudioContext.prototype.decodeAudioData;
+    let attempts = 0;
+    OfflineAudioContext.prototype.decodeAudioData = function (bytes) {
+      document.documentElement.dataset.decodes = String(++attempts);
+      if (attempts === 1) return new Promise((_, reject) => {
+        window.addEventListener("simulate-failure", () => reject(Error("Test failure")), { once: true });
+      });
+      return decode.call(this, bytes);
+    };
+  });
+  await page.goto("/");
+  await page.getByText("Open Audio Library").click();
+  await page.locator("input[type=file]").setInputFiles([pulse("one.wav"), pulse("two.wav")]);
+  await expect(page.getByText("Loading waveform…")).toBeVisible();
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-decodes", "1");
+  await page.evaluate(() => window.dispatchEvent(new Event("simulate-failure")));
+  await page.getByRole("button", { name: "Retry waveform" }).click();
+  const drawn = () => page.locator("canvas").evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext("2d")!.getImageData(360, 30, 1, 1).data[3]);
+  await expect.poll(drawn).toBe(255);
+  await page.getByLabel("Preview volume").fill("0");
+  await page.getByLabel("Next clip").click();
+  await expect(root).toHaveAttribute("data-decodes", "3");
+  await expect.poll(drawn).toBe(255);
+  await page.getByLabel("Previous clip").click();
+  await expect.poll(drawn).toBe(255);
+  await expect(root).toHaveAttribute("data-decodes", "3");
+});
+
 test("compact navigation and light preference work on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

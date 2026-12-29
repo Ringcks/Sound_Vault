@@ -2,12 +2,13 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { AudioAsset } from "@/features/library/model";
 import { playbackRates, type Playback } from "@/features/settings/usePreferences";
 import { Icon } from "./Icon";
-import { Waveform } from "./Waveform";
+import { workspaceFetch } from "@/features/projects/projectApi";
+import { hasWaveform, Waveform } from "./Waveform";
 
-type Track = { name: string; src: string; size?: number };
+type Track = { name: string; src: string; size?: number; blob?: Blob };
 export function localTracks(assets: AudioAsset[]): Track[] {
   return assets.flatMap((a) =>
-    a.previewUrl ? [{ name: a.name, src: a.previewUrl, size: a.fileData?.size }] : [],
+    a.previewUrl ? [{ name: a.name, src: a.previewUrl, size: a.fileData?.size, blob: a.fileData }] : [],
   );
 }
 const Transport = createContext({
@@ -58,7 +59,7 @@ export function Deck({
   const [autostart, setAutostart] = useState(false);
   function choose(src: string) {
     const el = audio.current;
-    if (el && current?.src === src) {
+    if (el?.hasAttribute("src") && current?.src === src) {
       if (el.paused) void el.play().catch(() => setPlaying(false));
       else el.pause();
     } else {
@@ -79,7 +80,8 @@ export function Deck({
           update={(change) => setPrefs((previous) => ({ ...previous, ...change }))}
           playing={playing}
           onPlaying={setPlaying}
-          auto={autostart}
+          requested={chosen === current.src}
+          auto={autostart && chosen === current.src}
           onStarted={() => setAutostart(false)}
           toggle={() => choose(current.src)}
           previous={index > 0 ? () => choose(tracks[index - 1].src) : undefined}
@@ -102,6 +104,49 @@ function configure(el: HTMLAudioElement, value: Playback) {
 function seek(el: HTMLAudioElement | null, n: number) {
   if (el) el.currentTime = n;
 }
+// The player is keyed by clip. Keep only its temporary media URL alive.
+// On subsequent visits the cached peaks let the native player stream ranges directly.
+function usePreview(track: Track, requested: boolean) {
+  const { src } = track;
+  const [buffer] = useState(() => src.startsWith("http") && !hasWaveform(src));
+  const [media, setMedia] = useState<{ url: string; blob: Blob }>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!buffer || !requested) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    async function load() {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]);
+      const response = await workspaceFetch(src, { signal, cache: "no-store" });
+      if (!response.ok) throw Error("Preview unavailable");
+      const blob = await response.blob();
+      signal.throwIfAborted();
+      url = URL.createObjectURL(blob);
+      setMedia({ url, blob });
+    }
+    load().catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [src, buffer, requested, attempt]);
+
+  return {
+    url: buffer ? media?.url : src,
+    blob: media?.blob ?? track.blob,
+    loading: buffer && requested && !media && !failed,
+    failed,
+    retry: () => {
+      setFailed(false);
+      setAttempt(n => n + 1);
+    },
+  };
+}
+
 function Player({
   track,
   audio,
@@ -110,6 +155,7 @@ function Player({
   playing,
   onPlaying,
   auto,
+  requested,
   onStarted,
   toggle,
   previous,
@@ -122,6 +168,7 @@ function Player({
   playing: boolean;
   onPlaying: (active: boolean) => void;
   auto: boolean;
+  requested: boolean;
   onStarted: () => void;
   toggle: () => void;
   previous?: () => void;
@@ -133,14 +180,15 @@ function Player({
   useEffect(() => {
     if (audio.current) configure(audio.current, prefs);
   }, [audio, prefs]);
-  const remote = track.src.startsWith("http");
+  const preview = usePreview(track, requested);
+  const remote = preview.url?.startsWith("http");
   return (
     <div className="deck" role="region" aria-label="Audio player">
       <audio
         ref={audio}
-        src={track.src}
+        src={preview.url}
         crossOrigin={remote ? "use-credentials" : undefined}
-        autoPlay={auto}
+        autoPlay={auto && !!preview.url}
         preload={remote && !auto ? "none" : "metadata"}
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;
@@ -162,10 +210,12 @@ function Player({
       />
       <div className="trackInfo">
         <b title={track.name}>{track.name}</b>
-        {error ? (
+        {preview.failed ? (
+          <button onClick={preview.retry}>Retry preview</button>
+        ) : error ? (
           <p role="alert">Unable to play this file.</p>
         ) : (
-          <p>{playing ? "Playing preview" : "Ready to preview"}</p>
+          <p>{preview.loading ? "Loading preview…" : playing ? "Playing preview" : "Ready to preview"}</p>
         )}
       </div>
       <div className="transport">
@@ -176,7 +226,7 @@ function Player({
           className="primary"
           aria-label={playing ? "Pause preview" : "Play preview"}
           onClick={toggle}
-          disabled={error}
+          disabled={error || preview.loading || preview.failed}
         >
           <Icon name={playing ? "pause" : "play"} />
         </button>
@@ -188,7 +238,9 @@ function Player({
         <Waveform
           src={track.src}
           duration={duration}
-          size={track.size}
+          blob={preview.blob}
+          loading={preview.loading}
+          size={preview.blob?.size ?? track.size}
           position={position}
           seek={(n) => seek(audio.current, n)}
         />

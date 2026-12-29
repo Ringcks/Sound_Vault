@@ -21,7 +21,5 @@ export default defineConfig({
       url: baseURL,
       reuseExistingServer: false,
     },
-
   ],
 });
-

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SoundVault.Api.Data;
@@ -11,6 +12,11 @@ public static class Workspace
     public static void AddWorkspace(this WebApplicationBuilder builder)
     {
         var services = builder.Services;
+        if (builder.Configuration["KeyDirectory"] is { Length: > 0 } keys)
+            services.AddDataProtection().SetApplicationName("SoundVault")
+                .PersistKeysToFileSystem(new DirectoryInfo(keys));
+        services.AddAuthorization(options =>
+            options.FallbackPolicy = options.DefaultPolicy);
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddIdentityCore<Member>(options =>
         {
@@ -22,7 +28,8 @@ public static class Workspace
         {
             o.Cookie.Name = "sv.session";
             o.Cookie.SameSite = SameSiteMode.Strict;
-            o.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            var local = builder.Configuration["FrontendOrigin"] is "http://127.0.0.1:3000" or "http://127.0.0.1:3217";
+            o.Cookie.SecurePolicy = local || (builder.Environment.IsDevelopment() && builder.Configuration["FrontendOrigin"] == null)
                 ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             o.ExpireTimeSpan = TimeSpan.FromHours(12);
             o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };

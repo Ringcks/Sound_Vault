@@ -6,7 +6,10 @@ x-api: &api
     ConnectionStrings__SoundVault: Host=db;Database=soundvault;Username=sv_app
     PGPASSWORD: ${SV_APP_PASSWORD:?Set SV_APP_PASSWORD in .env}
     AudioRoot: /library/audio
-    FrontendOrigin: http://127.0.0.1:3000
+    FrontendOrigin: ${SV_FRONTEND_ORIGIN:-http://127.0.0.1:3000}
+    AllowedHosts: ${SV_ALLOWED_HOSTS:-localhost;127.0.0.1}
+    StorageQuotaBytes: ${SV_QUOTA_BYTES:-3221225472}
+    KeyDirectory: /library/keys
     ASPNETCORE_URLS: http://+:8080
 
 services:
@@ -40,7 +43,10 @@ services:
     ports:
       - "127.0.0.1:5217:8080"
   web:
-    build: .
+    build:
+      context: .
+      args:
+        SV_API_ORIGIN: ${SV_API_ORIGIN:-http://127.0.0.1:5217}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

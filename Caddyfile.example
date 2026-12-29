@@ -1,0 +1,18 @@
+# Host-level Caddy. Keep both Compose ports on loopback.
+{$SV_SITE_HOST} {
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        Strict-Transport-Security "max-age=86400"
+    }
+    handle /api/* {
+        request_body {
+            max_size 28MB
+        }
+        reverse_proxy 127.0.0.1:5217
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}

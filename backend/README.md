@@ -1,6 +1,6 @@
 # SoundVault project and audio API
 
-This local, single-user ASP.NET Core service has two modes. Without a connection string it preserves the temporary project catalog and returns 503 for audio endpoints. With PostgreSQL it persists projects and asset metadata, and streams audio from disk. It has no authentication or synchronization with IndexedDB. Keep the API on loopback and use sample data.
+The API uses PostgreSQL, private audio files and ASP.NET Core Identity. Read the [workspace access contract](../WORKSPACE.md) before using the server. A missing database connection fails startup outside Development.
 
 ## Run
 
@@ -13,13 +13,7 @@ $env:DOTNET_ROOT = "$env:LOCALAPPDATA\SoundVault\dotnet"
 $env:Path = "$env:DOTNET_ROOT;$env:Path"
 ```
 
-Start the service with the following command.
-
-```sh
-dotnet run --project backend/SoundVault.Api --no-launch-profile -- --urls http://127.0.0.1:5217
-```
-
-The generated [OpenAPI document](http://127.0.0.1:5217/openapi/v1.json) describes the operations and response schemas. The default browser origin is `http://localhost:3000`. Set `FrontendOrigin` in the server process to change it to another exact origin without a trailing slash. CORS controls browser access and does not authenticate clients.
+Configure PostgreSQL below before starting. The authenticated [OpenAPI document](http://127.0.0.1:5217/openapi/v1.json) describes the operations and response schemas. The default browser origin is `http://localhost:3000`. Set `FrontendOrigin` in the server process to change it to another exact origin without a trailing slash. CORS controls browser access and does not authenticate clients.
 
 ## PostgreSQL and audio storage
 
@@ -29,7 +23,10 @@ Example for a local role configured through a PostgreSQL password file, from the
 
 ```powershell
 $env:ConnectionStrings__SoundVault = "Host=127.0.0.1;Database=soundvault;Username=soundvault"
+$env:FrontendOrigin = "http://127.0.0.1:3000"
 dotnet run --project backend/SoundVault.Api --no-launch-profile -- --migrate
+# Only on first use, privately copy the code into the workspace activation form.
+dotnet run --project backend/SoundVault.Api --no-launch-profile -- --bootstrap-owner
 dotnet run --project backend/SoundVault.Api --no-launch-profile -- --urls http://127.0.0.1:5217
 ```
 
@@ -63,16 +60,12 @@ The [controller](SoundVault.Api/Projects/ProjectsController.cs) uses either a [P
 | GET | `/api/assets` | Page with `items`, `total`, `page` and `pageSize` |
 | GET | `/api/assets/{id}` | Metadata including file size, content type and tags |
 | GET | `/api/assets/{id}/audio` | File bytes, 206 for a valid range |
+| GET | `/api/assets/{id}/download` | Authorized file attachment |
 | PATCH | `/api/assets/{id}` | Partial metadata update |
 | PATCH | `/api/assets/bulk` | Atomic updates for 1–100 IDs |
 | DELETE | `/api/assets/{id}` | Delete the server copy, 204 |
 
-Uploads accept nonempty WAV or MP3 files up to 25 MiB. The server checks the filename and audio headers, not the complete decoded stream. Supply `name`, `category`, `notes`, `projectId` and repeated `tags` fields as needed. For example, with your own sample:
-
-```sh
-curl -F "file=@sample.wav" -F "category=Foley" -F "tags=wood" http://127.0.0.1:5217/api/assets
-curl "http://127.0.0.1:5217/api/assets?search=wood&category=Foley&page=1&pageSize=25"
-```
+Uploads accept nonempty WAV or MP3 files up to 25 MiB. The server checks the filename and audio headers, not the complete decoded stream. Supply `name`, `category`, `notes`, `projectId` and repeated `tags` fields as needed. WAV checks include RIFF size, sample layout and chunk bounds. MP3 checks walk frame boundaries. Unusual encodings, padding or metadata may be rejected. No decoder or malware scanner runs on the server. See [authentication requirements](../WORKSPACE.md#api-boundaries).
 
 Search covers names, filenames, categories, projects, notes and tags. Combine with exact `category`, `projectId` or `tag` filters. Pages start at 1 with 25 results by default and at most 100. Results are newest first with a stable ID tie-breaker.
 
@@ -88,20 +81,19 @@ dotnet test backend/SoundVault.slnx -c Release --no-build
 
 The PostgreSQL tests are skipped unless `SOUNDVAULT_TEST_POSTGRES` points to a **disposable loopback PostgreSQL instance** with permission to create databases. Set this variable before `dotnet test`. The fixture uses the `postgres` maintenance database to create and drop a uniquely named test database, plus a temporary directory for synthetic audio. GitHub Actions provisions a PostgreSQL 17 service for this suite.
 
-The project compatibility tests and Playwright explicitly disable the normal application connection string. To exercise the API from a browser, install the [frontend prerequisites](../README.md#development-checks), build the backend as above and run these commands in PowerShell. Leave ports 3217 and 5217 free.
+Build with the isolated test API address in PowerShell. Install the [frontend prerequisites](../README.md#development-checks) first.
 
 ```powershell
-$env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5217"
-$env:SOUNDVAULT_TEST_API = "1"
+$env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5297"
 npm run build
 npm test
 ```
 
-Playwright launches an isolated API process and a production Next.js server. It refuses to reuse existing servers. Without the test flag the browser suite excludes the live API tests. Use a fresh terminal and rebuild without the public URL for browser-only mode.
+Playwright runs local browser regressions first. Tests that need authenticated projects and clips run in the fixture below. Rebuild with your normal API origin after testing.
 
 ### Full-stack browser fixture
 
-After the integrated build above, set `SOUNDVAULT_TEST_POSTGRES` to a disposable local instance with database creation rights. Keep the same Next.js build and Playwright installation. Run the following from the repository root with ports 3217 and 5217 free.
+After the integrated build above, set `SOUNDVAULT_TEST_POSTGRES` to a disposable local instance with database creation rights. Keep the same Next.js build and Playwright installation. Run the following from the repository root with ports 3217 and 5297 free.
 
 ```powershell
 $env:SOUNDVAULT_FULL_STACK = "1"

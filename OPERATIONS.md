@@ -2,17 +2,17 @@
 
 ## Trust boundary
 
-This is a single-user tool for a trusted workstation. Anyone able to connect to the API can read, write and delete the server library. There are no accounts or per-user permissions. The host OS account and a private machine are the access boundary. Do not forward the ports, enable a public tunnel or run this on a shared host.
+The [shared workspace](WORKSPACE.md) uses invitation-only accounts. Treat Docker administrators as fully trusted. Keep the local stack on loopback until a separate deployment review.
 
 Compose publishes only 127.0.0.1 ports 3000 and 5217. PostgreSQL stays on the Compose network. The API checks allowed hosts and browser origins. CORS does not authenticate local clients. Use one exact frontend origin, including scheme and port. Avoid browser extensions or local processes you do not trust.
 
-The API validates names, sizes and WAV/MP3 headers, stores files under generated IDs outside the web root and serves bytes with a fixed media type. Header checks cannot guarantee decodability or detect malicious content. Use trusted clips. Monitor free space. There is no total quota or rate limit.
+The API validates names, sizes and WAV/MP3 headers, stores files under generated IDs outside the web root and serves bytes with a fixed media type. Header checks cannot guarantee decodability or detect malicious content. Use trusted clips. Monitor free space. The shared quota defaults to 3 GiB. Account requests and concurrent uploads have separate limits.
 
 ## Configuration and changes
 
 - Follow the [first start guide](README.md#run-a-demo). Compose uses the PostgreSQL admin password only in the database service. [Initial SQL](backend/init.sql) creates a separate database owner with no superuser or role creation rights. The API and migration service receive only the app password through PGPASSWORD. These values are visible to local Docker administrators. Never publish expanded Compose configuration.
 - Initialization runs only on an empty PostgreSQL volume. Editing the environment file will not rotate a stored password. Use a dedicated Compose project and avoid reusing an existing database or audio volume.
-- [Native configuration](backend/README.md#postgresql-and-audio-storage) uses ConnectionStrings__SoundVault, AudioRoot and FrontendOrigin. Keep Next.js public variables free of secrets. Rebuild the web image after changing the API URL in the Dockerfile.
+- [Native configuration](backend/README.md#postgresql-and-audio-storage) uses ConnectionStrings__SoundVault, AudioRoot and FrontendOrigin. Keep Next.js public variables free of secrets. Rebuild the web image after changing the API origin in .env.
 - Before upgrades, stop writes and back up both volumes. Inspect migration SQL using the pinned EF tool in backend. Apply reviewed migrations explicitly with `docker compose run --build --rm migrate`, then `docker compose up --build -d api web`. Check `docker compose ps` and `docker compose logs api` if startup fails. Do not remove volumes to troubleshoot a failed startup.
 
 ## Consistent backup
@@ -52,8 +52,21 @@ docker compose up -d api web
 
 Verify the project list, asset counts and several streams including range seeking. If a file is missing, keep the metadata and inspect the matching archive. Stop the recovery project before returning to the original. Use a fresh terminal for the original project. PostgreSQL and file changes cannot commit atomically. See [failure behavior](backend/README.md#postgresql-and-audio-storage).
 
-## Hosting options
+## Independent backup and restore
 
-The lowest-cost demo runs locally with synthetic clips. [Render Free](https://render.com/docs/free) has an ephemeral web filesystem and its free PostgreSQL database expires after 30 days. That would put uploaded clips and metadata at risk. A small [DigitalOcean VM](https://www.digitalocean.com/pricing/droplets) offers a persistent disk for a monthly fee, with operating system maintenance and backups left to the operator. No hosting has been provisioned.
+The dump contains Identity password hashes and the audio archive contains private media. Protect both. The audio archive deliberately excludes the separate key directory. Restoring with fresh keys invalidates sessions and pending codes. Issue replacement codes as needed. Do not share the running instance key directory with a recovery instance.
 
-Before external access, require HTTPS and an established identity provider such as OpenID Connect with ASP.NET Core authentication. For multiple users, add owner IDs, scope every query and mutation including stream and bulk routes, test cross-account denial and apply request quotas. Plan a reviewed migration for existing records. Keep the database private and test encrypted off-host backups before relying on hosted storage.
+For each new pair, record the Git revision and hashes in the private backup directory. Use an independently administered encrypted repository, for example restic with a separate host or private object bucket. Provision it only after approval. Configure RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE outside the checkout and keep an offline copy of the decryption secret. The following commands assume an initialized repository, a POSIX host with sha256sum and a new unused restore directory.
+
+```sh
+git rev-parse HEAD > "$backup/revision"
+(cd "$backup" && sha256sum library.dump audio.tar revision > SHA256SUMS)
+restic backup --tag soundvault "$backup"
+restic snapshots --tag soundvault
+restic check
+restic restore "$snapshot_id" --target "$new_restore_directory"
+```
+
+Select an explicit snapshot ID. Locate its restored directory containing SHA256SUMS, set backup to that directory and run `(cd "$backup" && sha256sum -c SHA256SUMS)` before the recovery rehearsal above. Match the recorded revision. Compare original and restored counts, sign in, check member access, compare downloaded bytes and seek in a clip. Keep the original untouched. Resume service after any failed backup only after investigating the failure.
+
+Plan daily snapshots during a write pause, failed-job alerts and monthly restore drills. Monitor repository size, free disk and egress. Retain the last verified copy and offline originals. No remote job or retention deletion is enabled. For proxy and launch checks see the [deployment gate](WORKSPACE.md#phase-97-gate).

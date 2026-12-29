@@ -9,11 +9,15 @@ SoundVault helps game developers find and audition sound effects while building 
 | | Audio Library | Server Library |
 | --- | --- | --- |
 | Storage | IndexedDB for clips, localStorage for projects and preferences | PostgreSQL for metadata and a private directory for audio |
-| Workflow | Import, preview, bulk edit, export metadata and view dashboard totals | Upload WAV or MP3, stream, seek, search, filter, edit and delete |
+| Workflow | Import, preview, bulk edit, export metadata and view dashboard totals | Upload WAV or MP3, stream, seek, download, search, filter, edit and delete |
 | Projects | Browser projects in Game Projects | Separate server projects in the same tab |
-| Limits | Browser quota and site origin | 25 MiB per upload, 25 results per page, single trusted operator |
+| Limits | Browser quota and site origin | 25 MiB per upload, 25 results per page, 3 GiB configurable shared quota |
 
 The libraries are independent. Enabling the API never copies browser data. Only files explicitly selected in Server Library are uploaded. The dashboard and metadata export cover browser data only.
+
+## Invitation-only workspace
+
+One shared server library supports Owner, Editor and Viewer roles. Every member can preview and download every shared clip. Editors can upload and edit. Only the owner can delete or administer accounts. Read the [workspace guide](WORKSPACE.md) for permissions, codes and recovery. Public hosting is pending review.
 
 ## Run a demo
 
@@ -32,18 +36,19 @@ For the **full stack**, use Docker Compose v2 with Linux containers. Copy [.env.
 docker compose config --quiet
 docker compose run --build --rm migrate
 docker compose up --build -d api web
+docker compose run --rm api --bootstrap-owner
 ```
 
-Visit [127.0.0.1:3000](http://127.0.0.1:3000). Create a server project in **Game Projects**, open **Server Library**, and upload two short WAV files you own. Select both, assign the project and tags, then filter by project. Seek in a preview. Run `docker compose restart api` and refresh once the API is ready to check persistence.
+Visit [127.0.0.1:3000](http://127.0.0.1:3000). Open **Server Library → Use invitation or recovery code**, activate username `owner` with the private bootstrap code and choose a password. Create a server project in **Game Projects**, open **Server Library**, and upload two short WAV files you own. Select both, assign the project and tags, then filter by project. Seek in a preview. Run `docker compose restart api` and refresh once the API is ready to check persistence.
 
 Use `docker compose stop` to pause the stack. Preserve both volumes. See the [operations guide](OPERATIONS.md) for upgrades, backup, recovery and hosting trade-offs. For native development follow the [API setup and database instructions](backend/README.md), then set the public API URL before starting Next.js.
 
 ```powershell
 $env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5217"
-npm run dev -- --hostname localhost
+npm run dev -- --hostname 127.0.0.1
 ```
 
-Native development uses [localhost:3000](http://localhost:3000) as the allowed frontend origin. The public API URL is bundled at build time. Never put credentials in it.
+Native development uses [127.0.0.1:3000](http://127.0.0.1:3000) as the allowed frontend origin. The public API URL is bundled at build time. Never put credentials in it.
 
 ## Architecture
 
@@ -52,7 +57,7 @@ flowchart LR
   Next[Next.js] -->|Serves UI| UI[React in the browser]
   UI -->|Local clips| IDB[(IndexedDB)]
   UI -->|Preferences and local projects| LS[(localStorage)]
-  UI -->|REST and multipart uploads| API[ASP.NET Core]
+  UI -->|Session cookie and REST| API[ASP.NET Core Identity and controllers]
   API -->|HTTP range playback| UI
   API -->|EF Core and Npgsql| PG[(PostgreSQL)]
   API -->|UUID file paths| Disk[(Private audio directory)]
@@ -106,7 +111,7 @@ The suite checks WAV playback and MP3 file selection. MP3 decoding, physical aud
 
 ## Storage and limitations
 
-The browser library is independent of server storage. Server Library requires the API and PostgreSQL. Without a connection string, only temporary server projects are available.
+The browser library is independent of server storage. Server Library requires the API and PostgreSQL. A missing connection string prevents production API startup.
 
 IndexedDB stores imported audio and asset metadata. Local storage holds the saved project list, theme, and playback preferences.
 
@@ -126,7 +131,7 @@ The project combines my background in game development with my interest in audio
 
 ## Next steps
 
-- Require authentication and enforce ownership on every query and audio stream before shared hosting.
+- Rehearse independent recovery and complete the [deployment gate](WORKSPACE.md#phase-97-gate).
 - Add a portable backup format including audio, with a validated restore preview.
 - Extend playback testing across browsers and codecs.
 

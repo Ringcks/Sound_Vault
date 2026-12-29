@@ -97,3 +97,11 @@ jobs:
               exit 1
             fi
           done
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:5217/api/assets)" = 401
+          # Only this throwaway CI workspace ever uses the fixture password.
+          code=$(docker compose run --rm -T api --bootstrap-owner | tail -1)
+          echo "::add-mask::$code"
+          api=http://127.0.0.1:5217/api/account
+          curl -fsS -H 'X-SoundVault: 1' --json "$(jq -n --arg code "$code" '{name:"owner",password:"Test-only!Audio42",code:$code}')" "$api/activate"
+          curl -fsS -c "$RUNNER_TEMP/session" -H 'X-SoundVault: 1' --json '{"name":"owner","password":"Test-only!Audio42"}' "$api/login"
+          curl -fsS -b "$RUNNER_TEMP/session" "$api/session" | jq -e '.role == "Owner"'

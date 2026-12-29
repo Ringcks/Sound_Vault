@@ -48,6 +48,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         {
             builder.UseSetting("ConnectionStrings:SoundVault", connection);
             builder.UseSetting("AudioRoot", root ?? Root);
+            builder.UseSetting("FrontendOrigin", "http://127.0.0.1:3217");
         });
 
     public async Task DisposeAsync()

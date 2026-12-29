@@ -38,12 +38,14 @@ if (args.Contains("--migrate"))
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
-// Browsers can submit multipart forms cross-origin without a CORS preflight.
+// CORS alone does not block form submissions or embedded media requests.
 app.Use(async (context, next) =>
 {
-    if (HttpMethods.IsPost(context.Request.Method) && context.Request.HasFormContentType &&
-        context.Request.Headers.TryGetValue("Origin", out var origin) &&
-        origin != frontendOrigin)
+    var headers = context.Request.Headers;
+    var blocked = headers.TryGetValue("Origin", out var origin)
+        ? origin != frontendOrigin && origin != $"{context.Request.Scheme}://{context.Request.Host}"
+        : headers["Sec-Fetch-Site"] == "cross-site";
+    if (blocked && !HttpMethods.IsOptions(context.Request.Method))
     {
         context.Response.StatusCode = 403;
         return;

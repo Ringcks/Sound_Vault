@@ -5,7 +5,7 @@ export type ApiProject = {
   updatedAt: string;
 };
 
-const origin = process.env.NEXT_PUBLIC_PROJECT_API_URL?.replace(/\/+$/, "");
+export const origin = process.env.NEXT_PUBLIC_PROJECT_API_URL?.replace(/\/+$/, "");
 export const apiEnabled = Boolean(origin);
 
 type Problem = { title?: string; errors?: Record<string, string[]> };

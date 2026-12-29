@@ -24,6 +24,7 @@ export function AudioPreview({
     <>
       <audio
         controls
+        crossOrigin={src.startsWith("http") ? "anonymous" : undefined}
         ref={configure}
         src={src}
         className={showStatus ? "h-9 w-full" : "w-full"}

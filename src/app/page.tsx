@@ -10,6 +10,7 @@ import { usePreferences } from "@/features/settings/usePreferences";
 import { Overview } from "@/features/dashboard/Overview";
 import { Projects } from "@/features/projects/Projects";
 import { useProjects } from "@/features/projects/useProjects";
+import { ServerLibrary } from "@/features/server/ServerLibrary";
 
 export default function Home() {
   const { library, failed, showLibrary } = useLibrary();
@@ -17,10 +18,14 @@ export default function Home() {
     return (
       <main className="p-8">
         <p role="alert">
-          Could not load your library. Editing is disabled to protect saved data. Use HTTPS or localhost,
-          check browser storage permissions and close older SoundVault tabs.
+          Could not load your library. Editing is disabled to protect saved
+          data. Use HTTPS or localhost, check browser storage permissions and
+          close older SoundVault tabs.
         </p>
-        <button className="mt-4 rounded bg-indigo-600 p-3 text-white" onClick={() => location.reload()}>
+        <button
+          className="mt-4 rounded bg-indigo-600 p-3 text-white"
+          onClick={() => location.reload()}
+        >
           Retry loading
         </button>
       </main>
@@ -33,10 +38,19 @@ export default function Home() {
     );
   return <Workspace library={library} onSaved={showLibrary} />;
 }
-function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Library) => void }) {
+function Workspace({
+  library,
+  onSaved,
+}: {
+  library: Library;
+  onSaved: (saved: Library) => void;
+}) {
   const { assets, projects } = library;
 
-  const { save, storageMessage, updateLibrary, retry } = useLibraryUpdates(library, onSaved);
+  const { save, storageMessage, updateLibrary, retry } = useLibraryUpdates(
+    library,
+    onSaved,
+  );
   const preferences = usePreferences(library.theme);
   const { preferenceError, playback } = preferences;
   // Keep draft edits, filters and selection alive while navigating between tabs.
@@ -48,8 +62,8 @@ function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Li
     <>
       {library.invalidProjects && (
         <p role="alert">
-          Saved project list unreadable. Showing linked projects only. The original list will be backed up
-          before saving.
+          Saved project list unreadable. Showing linked projects only. The
+          original list will be backed up before saving.
         </p>
       )}
       {preferenceError && (
@@ -83,8 +97,17 @@ function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Li
           }}
         />
         <section className="min-w-0 flex-1 p-5 sm:p-8">
+          {activeTab === "server" && <ServerLibrary playback={playback} />}
+          {activeTab === "library" && (
+            <p className="mb-2 text-sm font-semibold">
+              Browser storage · This device only
+            </p>
+          )}
           {activeTab === "overview" && (
-            <Overview assets={assets} openLibrary={() => setActiveTab("library")} />
+            <Overview
+              assets={assets}
+              openLibrary={() => setActiveTab("library")}
+            />
           )}
           {activeTab === "library" && (
             <AudioLibrary
@@ -104,7 +127,11 @@ function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Li
             />
           )}
           {activeTab === "settings" && (
-            <Settings library={library} preferences={preferences} storageMessage={storageMessage} />
+            <Settings
+              library={library}
+              preferences={preferences}
+              storageMessage={storageMessage}
+            />
           )}
         </section>
       </main>

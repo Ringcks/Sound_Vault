@@ -27,6 +27,20 @@ public sealed class ProjectTests
 
     private const string Url = "/api/projects";
 
+    [Fact]
+    public async Task ForeignBrowserOriginCannotCreateProjects()
+    {
+        using var app = MemoryApp();
+        using var client = app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, Url)
+        {
+            Content = JsonContent.Create(new { name = "Blocked" })
+        };
+        request.Headers.Add("Origin", "https://example.invalid");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(request)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<Project[]>(Url))!);
+    }
+
     [Theory]
     [InlineData("http://localhost:3000", true)]
     [InlineData("https://example.invalid", false)]

@@ -24,7 +24,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     private string connection = "";
     public string Root { get; } = Directory.CreateTempSubdirectory("sv-audio-").FullName;
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => CreateAsync(false);
+
+    public async Task CreateAsync(bool legacy)
     {
         var setting = Environment.GetEnvironmentVariable("SOUNDVAULT_TEST_POSTGRES");
         if (string.IsNullOrWhiteSpace(setting)) return;
@@ -40,7 +42,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         connection = options.ConnectionString;
         await using var db = new SoundVaultDb(new DbContextOptionsBuilder<SoundVaultDb>()
             .UseNpgsql(connection).Options);
-        await db.Database.MigrateAsync();
+        if (legacy) await db.Database.MigrateAsync("20261228084221_InitialLibrary");
+        else await db.Database.MigrateAsync();
     }
 
     public WebApplicationFactory<Program> Start(string? root = null, bool realAuth = false, long? quota = null) =>

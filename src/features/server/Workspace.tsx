@@ -119,6 +119,7 @@ function Members() {
   }, []);
 
   async function change(path: string, name: string, body?: object) {
+    if (path.endsWith("/reset") && !(await confirmAction("Issue a replacement code for " + name + "? The existing password, sessions and previous code will stop working immediately."))) return;
     if (!body && !(await confirmAction("Revoke access for " + name + "? Existing shared clips will remain."))) return;
     setBusy(true);
     setError("");

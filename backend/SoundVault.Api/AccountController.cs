@@ -58,7 +58,12 @@ public sealed class AccountController(UserManager<Member> users, SignInManager<M
     {
         var user = await users.FindByIdAsync(id);
         if (user == null || user.Access == "Owner" || user.Revoked) return BadRequest();
-        if (!(await users.UpdateSecurityStampAsync(user)).Succeeded) return Conflict();
+        // Suspend old credentials and sessions immediately, including during recovery.
+        if (user.PasswordHash != null)
+        {
+            if (!(await users.RemovePasswordAsync(user)).Succeeded) return Conflict();
+        }
+        else if (!(await users.UpdateSecurityStampAsync(user)).Succeeded) return Conflict();
         log.LogInformation("Owner issued recovery for {Id}", id);
         return Ok(new { code = await users.GeneratePasswordResetTokenAsync(user) });
     }

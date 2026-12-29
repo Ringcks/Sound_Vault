@@ -87,6 +87,11 @@ function Workspace({ library, onSaved }: { library: Library; onSaved: (saved: Li
             <Overview
               assets={assets}
               openLibrary={() => setActiveTab("library")}
+              openProject={(name) => {
+                setSelectedProject(name);
+                setActiveTab("projects");
+                window.scrollTo(0, 0);
+              }}
               playback={playback}
               projects={projects}
             />

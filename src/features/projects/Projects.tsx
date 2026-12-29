@@ -26,8 +26,13 @@ export function Projects({ assets, actions, selectedProject, setSelectedProject,
         remove={actions.removeAsset}
       />
     );
-  const counts = new Map<string, number>();
-  for (const asset of assets) counts.set(asset.project, (counts.get(asset.project) ?? 0) + 1);
+  const groups = new Map<string, { count: number; categories: Set<string> }>();
+  for (const asset of assets) {
+    const group = groups.get(asset.project) ?? { count: 0, categories: new Set<string>() };
+    group.count++;
+    group.categories.add(asset.category);
+    groups.set(asset.project, group);
+  }
   return (
     <div>
       <header className="titlebar">
@@ -36,12 +41,19 @@ export function Projects({ assets, actions, selectedProject, setSelectedProject,
           <h2>Game Projects</h2>
         </div>
       </header>
-      {apiEnabled && <ServerProjects />}
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
-        <h3 className="font-bold">Browser projects</h3>
-        <p className="mt-1 text-sm text-slate-500">Add a project to organize your game audio.</p>
-
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <div className="projectHeading">
+        <div>
+          <h3>Browser projects</h3>
+          <p>
+            {projects.length} saved project{projects.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            createProject();
+          }}
+        >
           <input
             type="text"
             value={newProjectName}
@@ -51,31 +63,32 @@ export function Projects({ assets, actions, selectedProject, setSelectedProject,
             className="flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
           />
           <button
-            onClick={createProject}
+            type="submit"
             className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
           >
             + Create Project
           </button>
-        </div>
+        </form>
       </div>
-      <div className="mb-4">
-        <h3 className="text-lg font-bold">Your Projects</h3>
-        <p className="mt-1 text-sm text-slate-500">{projects.length} saved project(s)</p>
-      </div>
-
-      <div className="surface projectList">
+      <div className="projectList">
         {[...projects]
           .sort((a, b) => a.localeCompare(b))
           .map((project) => {
-            const assetCount = counts.get(project) ?? 0;
+            const group = groups.get(project);
+            const assetCount = group?.count ?? 0;
             return (
-              <div key={project} className="projectRow">
+              <div key={project} className="projectRow surface">
                 <Icon name="projects" size={20} />
                 <h4>{project}</h4>
                 <p className="text-slate-500">
                   {assetCount} audio asset{assetCount !== 1 ? "s" : ""}
                 </p>
 
+                <div className="projectTags">
+                  {group
+                    ? [...group.categories].sort().map((category) => <span key={category}>{category}</span>)
+                    : "No categories yet"}
+                </div>
                 <div className="projectActions">
                   <button onClick={() => setSelectedProject(project)} className="openProject">
                     View Assets
@@ -110,6 +123,7 @@ export function Projects({ assets, actions, selectedProject, setSelectedProject,
           <p className="mt-2 text-sm text-slate-500">Create your first game project to get started.</p>
         </div>
       )}
+      {apiEnabled && <ServerProjects />}
     </div>
   );
 }

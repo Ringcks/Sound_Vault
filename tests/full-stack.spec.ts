@@ -69,6 +69,12 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await page.getByLabel("Pause preview").click();
   await page.getByLabel("Seek audio").fill("0.7");
   await page.screenshot({ path: test.info().outputPath("server-library.png") });
+  await tab("Settings");
+  await page.getByRole("button", { name: /^Light/ }).click();
+  await tab("Server Library");
+  await expect(rows.filter({ hasText: "Foley" })).toHaveCount(2);
+  await expect(page.locator("html")).toHaveAttribute("data-soundvault-theme", "light");
+  await page.screenshot({ path: test.info().outputPath("server-light.png") });
   await rows.filter({ hasText: "water" }).getByText("Edit").click();
   await page.getByLabel("Clip name").fill("Drip");
   await page.getByText("Save changes").click();

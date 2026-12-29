@@ -65,13 +65,13 @@ export function ServerProjects() {
 
   return (
     <section
-      className="mb-6 rounded-2xl border border-indigo-300 bg-white p-5"
+      className="mt-6 rounded-2xl border border-indigo-300 bg-white p-5"
       aria-label="Server projects"
       aria-busy={busy}
     >
       <h3 className="font-bold">Server projects</h3>
       <p className="mt-1 text-sm text-slate-500">
-        Server projects persist when PostgreSQL is configured. Browser projects and audio stay separate.
+        Assign uploaded clips in Server Library. Browser projects stay on this device.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm font-medium">

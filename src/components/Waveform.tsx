@@ -48,7 +48,7 @@ export function Waveform({
       .then((values) => {
         const ctx = canvas.current?.getContext("2d");
         if (!ctx || controller.signal.aborted) return;
-        ctx.fillStyle = "#45d6b5";
+        ctx.fillStyle = getComputedStyle(ctx.canvas).getPropertyValue("--accent").trim();
         const scale = 39 / (Math.max(...values) || 1);
         values.forEach((value, i) => {
           const h = value * scale;

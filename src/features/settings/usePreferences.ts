@@ -18,14 +18,28 @@ function readPlaybackPreferences(): Playback {
   }
 }
 
+export const accents = ["Violet", "Iris", "Orchid"] as const;
+type Accent = (typeof accents)[number];
+function readAccent(): Accent {
+  try {
+    const value = localStorage.getItem("soundvault-accent");
+    return accents.find((name) => name === value) ?? "Violet";
+  } catch {
+    return "Violet";
+  }
+}
+
 export function usePreferences(initialTheme: string | null) {
   const [theme, applyTheme] = useState<"light" | "dark">(initialTheme === "light" ? "light" : "dark");
   const [playback, applyPlayback] = useState<Playback>(readPlaybackPreferences);
+  const [accent, applyAccent] = useState(readAccent);
+  const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState<Record<string, string>>({});
 
   useEffect(() => {
     document.documentElement.dataset.soundvaultTheme = theme;
-  }, [theme]);
+    document.documentElement.dataset.accent = accent;
+  }, [theme, accent]);
 
   // Never write defaults on mount or overwrite another tab's unrelated setting.
   function save(changes: Record<string, string>) {
@@ -38,6 +52,7 @@ export function usePreferences(initialTheme: string | null) {
       }
     }
     setPending(failed);
+    setSaved(Object.keys(failed).length === 0);
   }
 
   function setTheme(value: "light" | "dark") {
@@ -52,6 +67,12 @@ export function usePreferences(initialTheme: string | null) {
 
   return {
     theme,
+    accent,
+    saved,
+    setAccent(value: Accent) {
+      applyAccent(value);
+      save({ ...pending, "soundvault-accent": value });
+    },
     setTheme,
     playback,
     setPlayback,

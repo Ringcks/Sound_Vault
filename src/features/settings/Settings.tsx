@@ -1,6 +1,113 @@
+import { useState } from "react";
+import { Icon } from "@/components/Icon";
 import type { Library } from "@/features/library/model";
-import { playbackRates, type Preferences } from "./usePreferences";
+import { apiEnabled } from "../projects/projectApi";
+import { accents, playbackRates, type Preferences } from "./usePreferences";
 import { exportLibraryMetadata } from "./exportMetadata";
+
+const sections = [
+  ["appearance", "Appearance"],
+  ["volume", "Audio Playback"],
+  ["server", "Library & Storage"],
+  ["backup", "Backup & Data"],
+  ["info", "About"],
+] as const;
+
+function Appearance({ preferences: p }: { preferences: Preferences }) {
+  return (
+    <>
+      <p>Choose how SoundVault looks in this browser.</p>
+      <div className="themes">
+        {(["dark", "light"] as const).map((t) => (
+          <button key={t} aria-pressed={p.theme === t} onClick={() => p.setTheme(t)}>
+            <span aria-hidden="true" className="themeSample" data-soundvault-theme={t}>
+              <span className="miniSide">
+                <Icon name="library" />
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="miniContent">
+                <b />
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
+            <span>
+              {t === "dark" ? "Dark" : "Light"}
+              {p.theme === t && <Icon name="check" size={17} />}
+            </span>
+          </button>
+        ))}
+      </div>
+      <fieldset className="swatches">
+        <legend>Accent colour</legend>
+        {accents.map((name) => (
+          <button
+            key={name}
+            data-swatch={name}
+            aria-pressed={p.accent === name}
+            onClick={() => p.setAccent(name)}
+          >
+            <i />
+            {name}
+          </button>
+        ))}
+      </fieldset>
+    </>
+  );
+}
+
+function PlaybackSettings({ preferences: p }: { preferences: Preferences }) {
+  const { playback: v, setPlayback } = p;
+  return (
+    <>
+      <p>Starting settings for the preview player.</p>
+      <div className="prefRow">
+        <label htmlFor="default-volume">Default volume</label>
+        <div className="volumeSetting">
+          <input
+            id="default-volume"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            value={v.volume}
+            onChange={(e) => setPlayback({ ...v, volume: Number(e.target.value) })}
+          />
+          <span>{Math.round(v.volume * 100)}%</span>
+        </div>
+      </div>
+      <div className="prefRow">
+        <label htmlFor="playback-speed">Default playback speed</label>
+        <select
+          id="playback-speed"
+          value={v.rate}
+          onChange={(e) => setPlayback({ ...v, rate: Number(e.target.value) })}
+        >
+          {playbackRates.map((n) => (
+            <option key={n} value={n}>
+              {n}×
+            </option>
+          ))}
+        </select>
+      </div>
+      <label className="prefRow">
+        Loop audio previews by default
+        <input
+          type="checkbox"
+          checked={v.loop}
+          onChange={(e) => setPlayback({ ...v, loop: e.target.checked })}
+        />
+      </label>
+      <button className="mt-5" onClick={p.resetPlaybackPreferences}>
+        Reset playback defaults
+      </button>
+    </>
+  );
+}
+
 export function Settings({
   library,
   preferences,
@@ -10,9 +117,12 @@ export function Settings({
   preferences: Preferences;
   storageMessage: string;
 }) {
+  const [section, setSection] = useState<(typeof sections)[number]>(sections[0]);
+  const [exported, setExported] = useState(false);
+  const [id, title] = section;
   const { assets, projects } = library;
-  const { theme, setTheme, playback, setPlayback, resetPlaybackPreferences } = preferences;
-  const { volume: playbackVolume, rate: playbackRate, loop: loopByDefault } = playback;
+  const files = assets.filter((a) => a.fileData);
+  const bytes = files.reduce((total, a) => total + (a.fileData?.size ?? 0), 0);
   return (
     <div className="settings">
       <header className="titlebar">
@@ -20,179 +130,104 @@ export function Settings({
           <small>Workspace</small>
           <h2>Settings</h2>
         </div>
+        <span className="saveState" aria-live="polite">
+          {preferences.preferenceError ? (
+            "Unsaved preferences"
+          ) : preferences.saved ? (
+            <>
+              <Icon name="check" size={16} />
+              Saved in this browser
+            </>
+          ) : (
+            "Preferences save automatically"
+          )}
+        </span>
       </header>
-      <div className="space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-            <div>
-              <h3 className="text-lg font-bold">Appearance</h3>
-              <p className="mt-1 text-sm text-slate-500">Choose the theme used throughout SoundVault.</p>
-            </div>
-            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-              Saved automatically
-            </span>
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="prefLayout surface">
+        <nav aria-label="Settings sections">
+          {sections.map((item) => (
             <button
-              type="button"
-              onClick={() => setTheme("light")}
-              aria-pressed={theme === "light"}
-              className={`rounded-xl border p-4 text-left transition ${theme === "light" ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 hover:border-slate-300"}`}
+              key={item[0]}
+              aria-current={item === section ? "page" : undefined}
+              onClick={() => setSection(item)}
             >
-              <div className="lightSample mb-3 flex h-16 items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
-                <div className="h-full w-5 rounded bg-slate-900" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-2 w-2/3 rounded bg-slate-200" />
-                  <div className="h-2 w-full rounded bg-slate-100" />
-                  <div className="h-2 w-1/2 rounded bg-slate-100" />
-                </div>
-              </div>
-              <span className="font-semibold">Light</span>
-              <span className="mt-1 block text-xs text-slate-500">Bright workspace</span>
+              <Icon name={item[0]} />
+              {item[1]}
             </button>
-            <button
-              type="button"
-              onClick={() => setTheme("dark")}
-              aria-pressed={theme === "dark"}
-              className={`rounded-xl border p-4 text-left transition ${theme === "dark" ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 hover:border-slate-300"}`}
-            >
-              <div className="mb-3 flex h-16 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 p-3">
-                <div className="h-full w-5 rounded bg-slate-600" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-2 w-2/3 rounded bg-slate-600" />
-                  <div className="h-2 w-full rounded bg-slate-700" />
-                  <div className="h-2 w-1/2 rounded bg-slate-700" />
-                </div>
-              </div>
-              <span className="font-semibold">Dark</span>
-              <span className="mt-1 block text-xs text-slate-500">Low-light workspace</span>
-            </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h3 className="text-lg font-bold">Audio Playback</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Set the defaults used by audio previews in your library.
-          </p>
-
-          <div className="mt-6 grid gap-6 md:grid-cols-2">
-            <div>
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="default-volume" className="text-sm font-medium text-slate-700">
-                  Default volume
-                </label>
-                <span className="text-sm font-semibold tabular-nums">
-                  {Math.round(playbackVolume * 100)}%
-                </span>
-              </div>
-              <input
-                id="default-volume"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={playbackVolume}
-                onChange={(event) => setPlayback({ ...playback, volume: Number(event.target.value) })}
-                className="mt-3 w-full accent-indigo-600"
-              />
-              <p className="mt-1 text-xs text-slate-400">Starting volume for each preview.</p>
-            </div>
-            <div>
-              <label htmlFor="playback-speed" className="text-sm font-medium text-slate-700">
-                Default playback speed
-              </label>
-              <select
-                id="playback-speed"
-                value={playbackRate}
-                onChange={(event) => setPlayback({ ...playback, rate: Number(event.target.value) })}
-                className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-              >
-                {playbackRates.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}×
-                  </option>
+          ))}
+        </nav>
+        <section className="prefContent" aria-labelledby="pref-title">
+          <h3 id="pref-title">{title}</h3>
+          {id === "appearance" && <Appearance preferences={preferences} />}
+          {id === "volume" && <PlaybackSettings preferences={preferences} />}
+          {id === "server" && (
+            <>
+              <p>{storageMessage}. Counts cover this browser only.</p>
+              <dl>
+                {[
+                  ["Asset records", assets.length],
+                  ["Imported audio files", files.length],
+                  [
+                    "Audio data",
+                    bytes < 1048576
+                      ? (bytes / 1024).toFixed(1) + " KiB"
+                      : (bytes / 1048576).toFixed(1) + " MiB",
+                  ],
+                  ["Browser projects", projects.length],
+                ].map(([key, value]) => (
+                  <div className="prefRow" key={key}>
+                    <dt>{key}</dt>
+                    <dd>{value}</dd>
+                  </div>
                 ))}
-              </select>
-              <p className="mt-1 text-xs text-slate-400">1× is the original playback speed.</p>
-            </div>
-          </div>
-          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4">
-            <input
-              type="checkbox"
-              checked={loopByDefault}
-              onChange={(event) => setPlayback({ ...playback, loop: event.target.checked })}
-              className="mt-1 h-4 w-4 accent-indigo-600"
-            />
-            <span>
-              <span className="block text-sm font-medium">Loop audio previews by default</span>
-              <span className="mt-1 block text-xs text-slate-500">
-                Automatically repeat a preview when it reaches the end.
-              </span>
-            </span>
-          </label>
-
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={resetPlaybackPreferences}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              Reset playback defaults
-            </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h3 className="text-lg font-bold">Library & Storage</h3>
-          <p className="mt-1 text-sm text-slate-500">A summary of the data stored by this browser.</p>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-xs font-medium text-slate-500">Audio assets</p>
-              <p className="mt-2 text-2xl font-bold">{assets.length}</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-xs font-medium text-slate-500">Imported files</p>
-              <p className="mt-2 text-2xl font-bold">
-                {assets.filter((asset) => asset.hasAudio && asset.fileData).length}
+              </dl>
+              <p>Clearing site data removes this library. Keep your original audio files.</p>
+            </>
+          )}
+          {id === "backup" && (
+            <>
+              <p>
+                Export your browser library as JSON. This includes project names, asset details, tags and
+                notes.
               </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-4">
-              <p className="text-xs font-medium text-slate-500">Game projects</p>
-              <p className="mt-2 text-2xl font-bold">{projects.length}</p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-col justify-between gap-4 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center">
-            <div>
-              <p className="text-sm font-semibold">Storage status</p>
-              <p className="mt-1 text-xs text-slate-500">
-                {storageMessage}. Your library is stored locally in this browser.
+              <div className="prefRow">
+                <span>Library metadata · JSON</span>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    exportLibraryMetadata(library);
+                    setExported(true);
+                  }}
+                >
+                  <Icon name="backup" />
+                  Export metadata
+                </button>
+              </div>
+              {exported && <p aria-live="polite">Download requested. Check your browser downloads.</p>}
+              <p>
+                Audio files and server records are excluded. Keep separate copies of your recordings.
+                SoundVault cannot restore a library from this export.
               </p>
-            </div>
-            <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-              Browser storage
-            </span>
-          </div>
-
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold">Export library metadata</p>
-              <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500">
-                Download a JSON file containing asset details and project names. Audio files themselves are
-                not included.
+            </>
+          )}
+          {id === "info" && (
+            <>
+              <p>
+                SoundVault helps game developers and sound designers organize, audition and tag audio for
+                their projects.
               </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => exportLibraryMetadata(library)}
-              className="shrink-0 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              Export metadata
-            </button>
-          </div>
+              <div className="prefRow">
+                Interface <b>Studio Violet</b>
+              </div>
+              <div className="prefRow">
+                Supported formats <b>WAV and MP3</b>
+              </div>
+              <div className="prefRow">
+                Server Library <b>{apiEnabled ? "API configured" : "Browser only"}</b>
+              </div>
+              <p>Created by David Teo</p>
+            </>
+          )}
         </section>
       </div>
     </div>

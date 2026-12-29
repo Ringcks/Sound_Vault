@@ -236,7 +236,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
           ))}
         </datalist>
         <form
-          className={panel}
+          className={panel + " serverFilters"}
           onSubmit={(e) => {
             e.preventDefault();
             const params = new URLSearchParams();
@@ -281,22 +281,27 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
           <Deck playback={playback} tracks={page.items.map((a) => ({ src: stream(a.id), name: a.name }))}>
             <div className="flex flex-wrap items-center gap-4">
               <span>
-                {page.total} results · Page {page.page}
+                {page.total} {page.total === 1 ? "result" : "results"}
+                {(page.page > 1 || page.total > page.pageSize) && " · Page " + page.page}
               </span>
-              <button
-                disabled={page.page === 1}
-                className="disabled:opacity-40"
-                onClick={() => move(page.page - 1)}
-              >
-                Previous
-              </button>
-              <button
-                disabled={page.page * page.pageSize >= page.total}
-                className="disabled:opacity-40"
-                onClick={() => move(page.page + 1)}
-              >
-                Next
-              </button>
+              {(page.page > 1 || page.total > page.pageSize) && (
+                <>
+                  <button
+                    disabled={page.page === 1}
+                    className="disabled:opacity-40"
+                    onClick={() => move(page.page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    disabled={page.page * page.pageSize >= page.total}
+                    className="disabled:opacity-40"
+                    onClick={() => move(page.page + 1)}
+                  >
+                    Next
+                  </button>
+                </>
+              )}
               {!!selected.length && (
                 <>
                   <button

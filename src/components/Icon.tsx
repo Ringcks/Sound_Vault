@@ -1,4 +1,9 @@
 const paths = {
+  appearance: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18M15 7v10M18 10v4",
+  backup: "M5 17H3V5h18v12h-2M12 10v11M8 17l4 4 4-4",
+  info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 7v.4",
+  check: "M4 12l5 5L20 6",
+  right: "M9 5l7 7-7 7",
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   library: "M3 9v6m4-10v14m5-17v20m5-16v12m4-9v6",
   server: "M3 4h18v6H3z M3 14h18v6H3z M6 7h1m-1 10h1",

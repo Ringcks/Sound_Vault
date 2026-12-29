@@ -7,6 +7,7 @@ async function settings(page: Page) {
 
 test("a theme change in another tab does not roll back playback defaults", async ({ page, context }) => {
   await settings(page);
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   const other = await context.newPage();
   await settings(other);
   await page.getByLabel("Default playback speed").selectOption("1.5");
@@ -18,12 +19,14 @@ test("a theme change in another tab does not roll back playback defaults", async
   await other.getByRole("button", { name: /Dark/ }).click();
   await expect.poll(() => other.evaluate(() => localStorage.getItem("soundvault-theme"))).toBe("dark");
   await settings(page);
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await expect(page.getByLabel("Default playback speed")).toHaveValue("1.5");
   await expect(page.locator("html")).toHaveAttribute("data-soundvault-theme", "dark");
 });
 
 test("preference write failure clears after a successful retry", async ({ page }) => {
   await settings(page);
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -39,6 +42,7 @@ test("preference write failure clears after a successful retry", async ({ page }
   await page.getByText("Retry preferences").click();
   await expect(page.getByText("Preferences could not be saved.")).toHaveCount(0);
   await settings(page);
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await expect(page.getByLabel("Default playback speed")).toHaveValue("1.5");
 });
 
@@ -84,6 +88,7 @@ test("invalid playback JSON falls back without replacing the original on load", 
   await settings(page);
   await page.evaluate(() => localStorage.setItem("soundvault-playback-preferences", "{bad"));
   await settings(page);
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await expect(page.getByLabel("Default volume")).toHaveValue("0.8");
   await expect(page.getByLabel("Default playback speed")).toHaveValue("1");
   await expect(page.getByLabel("Loop audio previews by default")).not.toBeChecked();

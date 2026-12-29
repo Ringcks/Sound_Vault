@@ -43,7 +43,9 @@ export function BulkActions({
   }
   return (
     <div className="bulk">
-      <p className="text-sm font-medium text-indigo-900">{selected.size} asset(s) selected</p>
+      <p className="text-sm font-medium text-indigo-900">
+        {selected.size} asset{selected.size === 1 ? "" : "s"} selected
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <BulkSelect
           label="Change category of selected assets"

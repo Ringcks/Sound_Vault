@@ -51,26 +51,36 @@ export function AudioLibrary({
       )}
       <section className="surface library">
         <div className="tools">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search assets, tags, projects and notes…"
-            aria-label="Search audio assets"
-            className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:w-56"
-          />
+          <div className="assetSearch">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search assets, tags, projects and notes…"
+              aria-label="Search audio assets"
+            />
+          </div>
           <select
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
             aria-label="Filter by audio category"
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
           >
             <option value="All">All categories</option>
             {categories.map((category) => (
               <option key={category}>{category}</option>
             ))}
           </select>
+          {(search || categoryFilter !== "All") && (
+            <button
+              onClick={() => {
+                setSearch("");
+                setCategoryFilter("All");
+              }}
+            >
+              Reset filters
+            </button>
+          )}
         </div>
 
         {selection.selected.size > 0 && (

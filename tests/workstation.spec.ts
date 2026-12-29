@@ -66,3 +66,21 @@ test("large imports limit rendered rows and search the entire library", async ({
   await page.getByText(/Show more/).click();
   await expect(page.locator("tbody tr")).toHaveCount(108);
 });
+test("settings sections reflect real browser data and persist the selected accent", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const prefs = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(page.getByRole("button", { name: "Violet" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Iris" }).click();
+  await expect(page.getByText("Saved in this browser", { exact: true })).toBeVisible();
+  await prefs.getByText("Library & Storage").click();
+  await expect(page.getByText("Imported audio files").locator("..").locator("dd")).toHaveText("0");
+  await prefs.getByText("Backup & Data").click();
+  await expect(page.getByText(/Audio files and server records are excluded/)).toBeVisible();
+  await prefs.getByText("About").click();
+  await expect(page.getByText("Studio Violet")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "Iris");
+  await page.getByRole("button", { name: /Memento Shadows/ }).click();
+  await expect(page.getByText("Project Audio Assets")).toBeVisible();
+});

@@ -43,7 +43,10 @@ export function AssetTable({ browser, playback }: { browser: AssetBrowser; playb
           <tbody className="divide-y divide-slate-100">
             {filteredAssets.slice(0, limit).map((asset) => (
               <Fragment key={asset.id}>
-                <tr data-selected={selected.has(asset.id)}>
+                <tr
+                  data-selected={selected.has(asset.id)}
+                  data-inspecting={detail?.id === asset.id && !draft}
+                >
                   {draft?.id === asset.id ? (
                     <td colSpan={6} className="p-4">
                       <AssetForm
@@ -80,7 +83,11 @@ export function AssetTable({ browser, playback }: { browser: AssetBrowser; playb
                             >
                               {asset.name}
                             </button>
-                            <p>{asset.previewUrl ? asset.fileName : "Metadata only"}</p>
+                            {asset.previewUrl ? (
+                              <p>{asset.fileName}</p>
+                            ) : (
+                              <span className="metadataBadge">Metadata only</span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -134,14 +141,31 @@ export function AssetTable({ browser, playback }: { browser: AssetBrowser; playb
                         </button>
                         <small>Asset inspector</small>
                         <h3>{detail.name}</h3>
-                        <p>
-                          {detail.fileName}{" "}
-                          {detail.fileData && " · " + (detail.fileData.size / 1024).toFixed(1) + " KiB"}
-                        </p>
-                        <p>
-                          {detail.category} · {detail.project} · {detail.tags.join(", ")}
-                        </p>
-                        <p>{detail.notes}</p>
+                        <dl>
+                          {[
+                            ["Source", detail.fileData ? detail.fileName : "No attached audio"],
+                            [
+                              "File size",
+                              detail.fileData ? (detail.fileData.size / 1024).toFixed(1) + " KiB" : null,
+                            ],
+                            ["Category", detail.category],
+                            ["Project", detail.project],
+                            ["Tags", detail.tags.join(", ") || "No tags"],
+                            [
+                              "Last edit",
+                              detail.updatedAt ? new Date(detail.updatedAt).toLocaleString() : null,
+                            ],
+                          ].map(
+                            ([key, value]) =>
+                              value && (
+                                <div key={key}>
+                                  <dt>{key}</dt>
+                                  <dd>{value}</dd>
+                                </div>
+                              ),
+                          )}
+                        </dl>
+                        {detail.notes && <p>{detail.notes}</p>}
                       </section>
                     </td>
                   </tr>
@@ -161,7 +185,8 @@ export function AssetTable({ browser, playback }: { browser: AssetBrowser; playb
         </table>
       </div>
       <div className="summary">
-        Showing {Math.min(limit, filteredAssets.length)} of {assets.length} audio assets{" "}
+        Showing {Math.min(limit, filteredAssets.length)} of {assets.length} audio asset
+        {assets.length === 1 ? "" : "s"}{" "}
         {limit < filteredAssets.length && (
           <button className="ml-3" onClick={() => setLimit((n) => n + 100)}>
             Show more ({filteredAssets.length - limit} remaining)

@@ -7,11 +7,13 @@ export function Overview({
   assets,
   projects,
   openLibrary,
+  openProject,
   playback,
 }: {
   assets: AudioAsset[];
   projects: string[];
   openLibrary: () => void;
+  openProject: (name: string) => void;
   playback: Playback;
 }) {
   const counts = new Map<string, number>();
@@ -25,9 +27,10 @@ export function Overview({
     .filter((a) => a.createdAt || a.updatedAt)
     .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
     .slice(0, 6);
+  const imported = assets.filter((a) => a.fileData).length;
   const summary = [
-    ["library", "Audio assets", assets.length],
-    ["file", "Audio files", assets.filter((a) => a.previewUrl).length],
+    ["library", "Asset records", assets.length],
+    ["file", "Imported files", imported],
     ["projects", "Projects", projects.length],
     ["tag", "Unassigned", assets.filter((a) => !a.project.trim() || a.project === "Unassigned").length],
   ] as const;
@@ -52,7 +55,12 @@ export function Overview({
           </div>
         ))}
       </div>
-      <div className="overviewGrid">
+      <p className="metricNote">
+        Asset records include {assets.length - imported} metadata-only{" "}
+        {assets.length - imported === 1 ? "entry" : "entries"}. Imported files have audio stored in this
+        browser.
+      </p>
+      <div className={categories.length ? "overviewGrid" : "my-4"}>
         <section className="surface">
           <h3>
             <Icon name="clock" />
@@ -61,9 +69,8 @@ export function Overview({
           {recent.length === 0 ? (
             <div className="empty">
               <Icon name="library" size={36} />
-              <h4>No recent imports or edits</h4>
-              <p>Import a WAV or MP3 to start auditioning clips.</p>
-              <button onClick={openLibrary}>Browse assets</button>
+              <h4>Ready for your first import</h4>
+              <p>Open the library to import WAV or MP3 files. Recent edits will appear here.</p>
             </div>
           ) : (
             <Deck tracks={localTracks(recent)} playback={playback}>
@@ -87,24 +94,26 @@ export function Overview({
             </Deck>
           )}
         </section>
-        <section className="surface">
-          <h3>
-            <Icon name="tag" />
-            Categories
-          </h3>
-          {categories.length === 0 && <p className="empty">No categories in use.</p>}
-          {categories.map(([label, n]) => (
-            <div className="category" key={label}>
-              <div>
-                {label}
-                <b>{n}</b>
+        {categories.length > 0 && (
+          <section className="surface">
+            <h3>
+              <Icon name="tag" />
+              Categories
+            </h3>
+
+            {categories.map(([label, n]) => (
+              <div className="category" key={label}>
+                <div>
+                  {label}
+                  <b>{n}</b>
+                </div>
+                <div>
+                  <i style={{ width: (n / assets.length) * 100 + "%" }} />
+                </div>
               </div>
-              <div>
-                <i style={{ width: (n / assets.length) * 100 + "%" }} />
-              </div>
-            </div>
-          ))}
-        </section>
+            ))}
+          </section>
+        )}
       </div>
       <section className="surface">
         <h3>
@@ -113,11 +122,14 @@ export function Overview({
         </h3>
         <div className="projectSummary">
           {projects.map((p) => (
-            <div key={p}>
+            <button key={p} onClick={() => openProject(p)}>
               <Icon name="projects" />
               <b>{p}</b>
-              <span>{linked.get(p) ?? 0} assets</span>
-            </div>
+              <span>
+                {linked.get(p) ?? 0} {linked.get(p) === 1 ? "asset" : "assets"}
+              </span>
+              <Icon name="right" size={15} />
+            </button>
           ))}
           {!projects.length && <p>Create your first project in Game Projects.</p>}
         </div>

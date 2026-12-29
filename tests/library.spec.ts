@@ -374,6 +374,7 @@ test("playback preferences work in library and project views and reset", async (
   const nav = page.locator("nav");
   await nav.getByText("Settings").click();
   await page.getByRole("button", { name: /Dark/ }).click();
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await page.getByLabel("Default volume").fill("0.4");
   await page.getByLabel("Default playback speed").selectOption("1.25");
   await page.getByLabel("Loop audio previews by default").check();
@@ -392,6 +393,7 @@ test("playback preferences work in library and project views and reset", async (
   await expect(audio).toHaveJSProperty("playbackRate", 1.25);
   await expect(audio).toHaveJSProperty("loop", true);
   await nav.getByText("Settings").click();
+  await page.getByRole("button", { name: "Audio Playback" }).click();
   await page.getByText("Reset playback defaults").click();
   await nav.getByText("Audio Library").click();
   await expect(audio).toHaveJSProperty("volume", 0.8);
@@ -403,6 +405,7 @@ test("metadata export preserves file details without audio or preview URLs", asy
   await library(page);
   await importClip(page);
   await page.locator("nav").getByText("Settings").click();
+  await page.getByRole("button", { name: "Backup & Data" }).click();
   const download = page.waitForEvent("download");
   await page.getByText("Export metadata", { exact: true }).click();
   const stream = await (await download).createReadStream();
@@ -479,7 +482,7 @@ test("invalid project names and blank edits leave persisted data unchanged", asy
   await library(page);
   await expect(page.getByLabel("Select Old Wooden Door Creak")).toBeVisible();
   await page.locator("nav").getByText("Game Projects").click();
-  await expect(page.getByText("2 saved project(s)")).toBeVisible();
+  await expect(page.getByText("2 saved projects")).toBeVisible();
 });
 
 test("filtered bulk deletion preserves the other categories after reload", async ({ page }) => {

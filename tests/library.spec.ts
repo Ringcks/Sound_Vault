@@ -9,13 +9,16 @@ async function library(page: Page) {
 function silentClip(name = "test-clip.wav") {
   // 100 ms of mono PCM silence, 8 kHz.
   const buffer = Buffer.alloc(844, 128);
-  Buffer.from("524946464403000057415645666d74201000000001000100401f0000401f0000010008006461746120030000", "hex").copy(buffer);
+  Buffer.from(
+    "524946464403000057415645666d74201000000001000100401f0000401f0000010008006461746120030000",
+    "hex",
+  ).copy(buffer);
   return { name, mimeType: "audio/wav", buffer };
 }
 
 async function importClip(page: Page) {
-  await page.locator('input[type=file]').setInputFiles(silentClip());
-  await expect(page.getByText("test clip", { exact: true })).toBeVisible();
+  await page.locator("input[type=file]").setInputFiles(silentClip());
+  await expect(page.locator("tbody").getByText("test clip", { exact: true })).toBeVisible();
   await expect(page.getByText(/Saved in this browser/)).toBeVisible();
 }
 
@@ -32,8 +35,8 @@ test("import, preview, search and reload", async ({ page }) => {
 test("deleting all assets stays empty after reload", async ({ page }) => {
   await library(page);
   await page.getByLabel("Select all filtered audio assets").check();
-  page.once("dialog", dialog => dialog.accept());
   await page.getByText("Delete Selected", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText(/Showing 0 of 0/)).toBeVisible();
   await library(page);
   await expect(page.getByText(/Showing 0 of 0/)).toBeVisible();
@@ -65,15 +68,17 @@ test("single deletion clears selection and only deletes its own record", async (
   await page.evaluate(() => {
     const proto = IDBObjectStore.prototype;
     const remove = proto.delete;
-    proto.clear = proto.put = () => { throw Error("Unexpected rewrite"); };
+    proto.clear = proto.put = () => {
+      throw Error("Unexpected rewrite");
+    };
     proto.delete = function (key) {
       sessionStorage.deleted = String(key);
       return remove.call(this, key);
     };
   });
   await page.getByLabel("Select Old Wooden Door Creak").check();
-  page.once("dialog", d => d.accept());
   await page.locator("tr").filter({ hasText: "Old Wooden" }).getByText("Delete").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText("Delete Selected")).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.deleted)).toBe("1");
   await library(page);
@@ -85,18 +90,21 @@ test("project assignment, rename and removal preserve audio", async ({ page }) =
   await library(page);
   await importClip(page);
   await page.getByLabel("Select test clip").check();
+  await page.getByText("Project tools").click();
   await page.getByPlaceholder("New project name").fill("Haunted");
   await page.getByText("Assign New Project").click();
-  await expect(page.getByLabel("Assign project to selected assets").locator("option[value=Haunted]")).toHaveCount(1);
+  await expect(
+    page.getByLabel("Assign project to selected assets").locator("option[value=Haunted]"),
+  ).toHaveCount(1);
   await library(page);
   await page.getByRole("button", { name: /Game Projects/ }).click();
   const card = (name: string) => page.getByRole("heading", { name, exact: true }).locator("..");
   await expect(card("Haunted")).toContainText("1 audio asset");
-  page.once("dialog", d => d.accept("Ghost"));
+  page.once("dialog", (d) => d.accept("Ghost"));
   await card("Haunted").getByText("Rename").click();
   await expect(card("Ghost")).toContainText("1 audio asset");
-  page.once("dialog", d => d.accept());
   await card("Ghost").getByText("Delete").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(card("Ghost")).toHaveCount(0);
   await library(page);
   await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Unassigned");
@@ -150,15 +158,21 @@ test("invalid project JSON is preserved and assigned names are recovered", async
   await expect(page.getByRole("alert").filter({ hasText: "unreadable" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("soundvault-projects"))).toBe("{broken");
   await importClip(page);
-  expect(await page.evaluate(() => Object.keys(localStorage).some(key =>
-    key.startsWith("soundvault-projects-backup-") && localStorage.getItem(key) === "{broken"
-  ))).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).some(
+        (key) => key.startsWith("soundvault-projects-backup-") && localStorage.getItem(key) === "{broken",
+      ),
+    ),
+  ).toBe(true);
   await library(page);
   await page.getByLabel("Select test clip").check();
   await expect(page.getByLabel("Assign project to selected assets")).toContainText("Horror Prototype");
 });
 
-test("legacy v1 records load without writes and bulk updates touch only selected rows", async ({ page }) => {
+test("legacy v1 records load without writes and bulk updates touch only selected rows", async ({
+  page,
+}) => {
   await page.goto("/icon.svg");
   await page.evaluate(async () => {
     localStorage.setItem("soundvault-initialized", "true");
@@ -171,14 +185,24 @@ test("legacy v1 records load without writes and bulk updates touch only selected
         const table = request.result.createObjectStore("audio-assets", { keyPath: "id" });
         for (const id of [1710000000000, 1710000000001]) {
           table.add({
-            id, name: "Clip " + id, fileName: "legacy.wav", project: "Legacy",
-            tags: [], notes: "", category: "UI", hasAudio: true,
-            fileData: new Blob(["original"]), updatedAt: 1,
+            id,
+            name: "Clip " + id,
+            fileName: "legacy.wav",
+            project: "Legacy",
+            tags: [],
+            notes: "",
+            category: "UI",
+            hasAudio: true,
+            fileData: new Blob(["original"]),
+            updatedAt: 1,
           });
         }
       };
       request.onerror = () => reject(request.error);
-      request.onsuccess = () => { request.result.close(); resolve(); };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
     });
   });
   await page.addInitScript(() => {
@@ -188,7 +212,9 @@ test("legacy v1 records load without writes and bulk updates touch only selected
       sessionStorage.writes = (sessionStorage.writes || "") + record.id + ",";
       return put.call(this, record);
     };
-    proto.clear = () => { throw Error("Unexpected clear"); };
+    proto.clear = () => {
+      throw Error("Unexpected clear");
+    };
   });
   await library(page);
   await expect(page.locator("tbody tr")).toHaveCount(2);
@@ -200,16 +226,22 @@ test("legacy v1 records load without writes and bulk updates touch only selected
   await expect(page.getByText(/Saved in this browser/)).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.writes)).toBe("1710000000000,");
   const records = await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>(resolve => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
       const request = indexedDB.open("soundvault-library");
       request.onsuccess = () => resolve(request.result);
     });
     const request = db.transaction("audio-assets").objectStore("audio-assets").getAll();
-    await new Promise<void>(resolve => { request.onsuccess = () => resolve(); });
+    await new Promise<void>((resolve) => {
+      request.onsuccess = () => resolve();
+    });
     db.close();
-    return Promise.all(request.result.map(async item => ({
-      text: await item.fileData.text(), updated: item.updatedAt > 1, preview: "previewUrl" in item,
-    })));
+    return Promise.all(
+      request.result.map(async (item) => ({
+        text: await item.fileData.text(),
+        updated: item.updatedAt > 1,
+        preview: "previewUrl" in item,
+      })),
+    );
   });
   expect(records).toEqual([
     { text: "original", updated: true, preview: false },
@@ -223,7 +255,11 @@ test("blocked local storage prevents initialization and leaves saved audio intac
   await page.addInitScript(() => {
     if (sessionStorage.blockedOnce) return;
     sessionStorage.blockedOnce = "true";
-    Object.defineProperty(window, "localStorage", { get() { throw Error("Denied"); } });
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw Error("Denied");
+      },
+    });
   });
   await page.reload();
   await expect(page.getByText("Retry loading")).toBeVisible();
@@ -237,8 +273,12 @@ test("loading blocks imports until the existing library is available", async ({ 
   await importClip(page);
   const loading = await context.newPage();
   await page.evaluate(() => {
-    void navigator.locks.request("soundvault-library", () =>
-      new Promise<void>(resolve => window.addEventListener("release-library", () => resolve(), { once: true }))
+    void navigator.locks.request(
+      "soundvault-library",
+      () =>
+        new Promise<void>((resolve) =>
+          window.addEventListener("release-library", () => resolve(), { once: true }),
+        ),
     );
   });
   await loading.goto("/");
@@ -253,13 +293,10 @@ test("filtered deletion warns about hidden assets and respects cancellation", as
   await library(page);
   await page.getByLabel("Select all filtered audio assets").check();
   await page.getByRole("searchbox").fill("door");
-  const prompt = page.waitForEvent("dialog");
-  const click = page.getByText("Delete Selected").click();
-  const dialog = await prompt;
-  const message = dialog.message();
-  await dialog.dismiss();
-  await click;
-  expect(message).toContain("2 hidden");
+  await page.getByText("Delete Selected").click();
+  const modal = page.getByRole("dialog");
+  await expect(modal).toContainText("2 hidden");
+  await modal.getByText("Cancel").click();
   await page.getByRole("searchbox").clear();
   await expect(page.locator("tbody input:checked")).toHaveCount(3);
   await library(page);
@@ -270,9 +307,12 @@ test("a failed project change restores both the catalog and linked records", asy
   await library(page);
   await importClip(page);
   await page.evaluate(() => {
-    IDBObjectStore.prototype.put = function () { throw Error("Write failed"); };
+    IDBObjectStore.prototype.put = function () {
+      throw Error("Write failed");
+    };
   });
   await page.getByLabel("Select test clip").check();
+  await page.getByText("Project tools").click();
   await page.getByPlaceholder("New project name").fill("Pending");
   await page.getByText("Assign New Project").click();
   await expect(page.getByText(/Changes not saved. Write failed/)).toBeVisible();
@@ -281,7 +321,9 @@ test("a failed project change restores both the catalog and linked records", asy
   await expect(page.locator("tr").filter({ hasText: "test clip" })).toContainText("Unassigned");
 });
 
-test("drafts, filters and selections survive tab changes and edited metadata persists", async ({ page }) => {
+test("drafts, filters and selections survive tab changes and edited metadata persists", async ({
+  page,
+}) => {
   await library(page);
   const filter = page.getByLabel("Filter by audio category");
   await filter.selectOption("Foley");
@@ -449,8 +491,8 @@ test("filtered bulk deletion preserves the other categories after reload", async
   await page.getByLabel("Filter by audio category").selectOption("Footsteps");
   await expect(page.locator("tbody tr")).toHaveCount(2);
   await page.getByLabel("Select all filtered audio assets").check();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByText("Delete Selected", { exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText(/Showing 0 of 1/)).toBeVisible();
   await library(page);
   await expect(page.locator("tbody tr")).toHaveCount(1);

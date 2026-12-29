@@ -19,7 +19,7 @@ function readPlaybackPreferences(): Playback {
 }
 
 export function usePreferences(initialTheme: string | null) {
-  const [theme, applyTheme] = useState<"light" | "dark">(initialTheme === "dark" ? "dark" : "light");
+  const [theme, applyTheme] = useState<"light" | "dark">(initialTheme === "light" ? "light" : "dark");
   const [playback, applyPlayback] = useState<Playback>(readPlaybackPreferences);
   const [pending, setPending] = useState<Record<string, string>>({});
 

@@ -2,15 +2,25 @@ import { expect, test } from "@playwright/test";
 
 function wav(name: string) {
   const buffer = Buffer.alloc(16044, 128);
-  Buffer.from("524946460000000057415645666d74201000000001000100401f0000401f0000010008006461746100000000", "hex").copy(buffer);
+  Buffer.from(
+    "524946460000000057415645666d74201000000001000100401f0000401f0000010008006461746100000000",
+    "hex",
+  ).copy(buffer);
   buffer.writeUInt32LE(buffer.length - 8, 4);
   buffer.writeUInt32LE(buffer.length - 44, 40);
+  // Short decaying test impulses for a visible, deterministic waveform.
+  for (let i = 0; i < 16000; i++) {
+    const envelope = Math.exp(-(i % 4000) / 750);
+    buffer[i + 44] = 128 + Math.round(100 * envelope * Math.sin(i * 0.73));
+  }
   return { name, mimeType: "audio/wav", buffer };
 }
 
-test("server clips survive reload, stream, filter and delete independently of local clips", async ({ page }) => {
+test("server clips survive reload, stream, filter and delete independently of local clips", async ({
+  page,
+}) => {
   test.setTimeout(60000);
-  await page.route("**/*", route => {
+  await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (["http://127.0.0.1:3217", "http://127.0.0.1:5217"].includes(url.origin)) return route.continue();
     return route.abort();
@@ -22,19 +32,30 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await page.getByText("Create server project").click();
   await expect(page.getByRole("listitem").filter({ hasText: "Cavern" })).toBeVisible();
   await tab("Server Library");
-  const files = page.locator('input[type=file]');
+  const files = page.locator("input[type=file]");
   await expect(files).toBeEnabled();
   await files.setInputFiles([wav("water.wav"), wav("steps.wav")]);
   const rows = page.getByRole("article");
   await expect(rows).toHaveCount(2);
-  const audio = rows.first().locator("audio");
+  await page.getByLabel("Preview volume").fill("0");
+  await rows
+    .first()
+    .getByRole("button", { name: /^Play / })
+    .click();
+  const audio = page.locator("audio");
   await expect(audio).toHaveJSProperty("duration", 2);
-  await audio.evaluate(async (el: HTMLAudioElement) => {
-    await el.play();
-    el.pause();
-    el.currentTime = 1;
-  });
+  await expect(page.getByText("Playing preview")).toBeVisible();
+  await page.getByLabel("Pause preview").click();
+  await page.getByLabel("Seek audio").fill("1");
   await expect(audio).toHaveJSProperty("currentTime", 1);
+  await page.getByText("Load waveform").click();
+  await expect
+    .poll(() =>
+      page
+        .locator("canvas")
+        .evaluate((el: HTMLCanvasElement) => el.getContext("2d")!.getImageData(0, 30, 1, 1).data[3]),
+    )
+    .toBe(255);
   await page.getByLabel("Select water").check();
   await page.getByLabel("Select steps").check();
   await page.getByText("Edit selected (2)").click();
@@ -43,10 +64,15 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await page.getByLabel("Replace tags").fill("stone, echo");
   await page.getByText("Save changes").click();
   await expect(rows.filter({ hasText: "Foley" })).toHaveCount(2);
+  await page.getByLabel("Preview volume").fill("0");
+  await page.getByLabel("Play preview").click();
+  await page.getByLabel("Pause preview").click();
+  await page.getByLabel("Seek audio").fill("0.7");
+  await page.screenshot({ path: test.info().outputPath("server-library.png") });
   await rows.filter({ hasText: "water" }).getByText("Edit").click();
   await page.getByLabel("Clip name").fill("Drip");
   await page.getByText("Save changes").click();
-  await expect(page.getByText("Drip", { exact: true })).toBeVisible();
+  await expect(rows.getByText("Drip", { exact: true })).toBeVisible();
   await page.reload();
   await tab("Server Library");
   await page.getByLabel("Search server").fill("drip");
@@ -60,8 +86,8 @@ test("server clips survive reload, stream, filter and delete independently of lo
   await expect(rows).toHaveCount(2);
   await page.getByLabel("Select Drip").check();
   await page.getByLabel("Select steps").check();
-  page.once("dialog", dialog => dialog.accept());
   await page.getByText("Delete selected").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByText(/No clips on this page/)).toBeVisible();
   await tab("Audio Library");
   await expect(page.locator("tbody tr")).toHaveCount(3);

@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/confirmAction";
 import type { UpdateLibrary } from "./useLibrary";
 
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
@@ -68,20 +69,20 @@ export function useAssets(assets: AudioAsset[], updateLibrary: UpdateLibrary) {
     if (draft && ids.has(draft.id)) setDraft(null);
     setSelected(new Set([...selected].filter((id) => !ids.has(id))));
   }
-  function deleteAsset(id: number) {
+  async function deleteAsset(id: number) {
     const asset = assets.find((item) => item.id === id);
     if (
-      !window.confirm(
+      !(await confirmAction(
         `Remove "${asset?.name ?? "this audio asset"}" from SoundVault? The original audio file on your computer will not be deleted.`,
-      )
+      ))
     )
       return;
 
     remove(new Set([id]));
   }
-  function bulkDeleteAssets() {
+  async function bulkDeleteAssets() {
     const hidden = selected.size - filteredAssets.filter((asset) => selected.has(asset.id)).length;
-    const confirmed = window.confirm(
+    const confirmed = await confirmAction(
       `Delete ${selected.size} selected audio asset(s) (${hidden} hidden by filters)? The original audio files on your computer will not be deleted.`,
     );
 

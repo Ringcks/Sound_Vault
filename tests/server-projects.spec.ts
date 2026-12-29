@@ -35,8 +35,8 @@ test("API projects survive browser reload and stay separate from local projects"
   await page.reload();
   await page.locator("nav").getByText("Game Projects").click();
   await expect(server.getByRole("listitem")).toContainText("Test world");
-  page.once("dialog", (dialog) => dialog.accept());
   await server.getByText("Delete").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(server.getByText("No server projects yet.")).toBeVisible();
   expect(await (await request.get(api)).json()).toEqual([]);
   await expect(page.getByRole("heading", { name: "Horror Prototype" })).toBeVisible();

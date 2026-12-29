@@ -1,15 +1,14 @@
+import { confirmAction } from "@/components/confirmAction";
 import { useEffect, useState, type FormEvent } from "react";
-import { AudioPreview } from "@/components/AudioPreview";
+import { AudioPreview, Deck } from "@/components/AudioPreview";
 import type { Playback } from "../settings/usePreferences";
 import { categories } from "../library/model";
 import { projectApi, type ApiProject } from "../projects/projectApi";
 import { edit, list, remove, stream, upload, type Clip } from "./assets";
 
 const input = "min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2";
-const primary =
-  "rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50";
-const panel =
-  "flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4";
+const primary = "rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50";
+const panel = "flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4";
 
 function ProjectOptions({ projects }: { projects: ApiProject[] }) {
   return projects.map((p) => (
@@ -44,15 +43,16 @@ function Editor({
           ...(single && { name: field("name"), notes: field("notes") }),
           category: field("category") || undefined,
           projectId: project || undefined,
-          unassign:
-            project === "" && (single !== undefined || data.has("unassign")),
+          unassign: project === "" && (single !== undefined || data.has("unassign")),
           tags:
-            single && tags === single.tags.join(", ") ? undefined : single || tags
-              ? tags
-                  .split(",")
-                  .map((t) => t.trim())
-                  .filter(Boolean)
-              : undefined,
+            single && tags === single.tags.join(", ")
+              ? undefined
+              : single || tags
+                ? tags
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean)
+                : undefined,
         },
       ),
     );
@@ -60,9 +60,7 @@ function Editor({
   return (
     <form className={panel} onSubmit={submit}>
       <h3 className="w-full font-bold">
-        {single
-          ? "Edit server clip"
-          : "Edit selected clips · Blank fields stay unchanged"}
+        {single ? "Edit server clip" : "Edit selected clips · Blank fields stay unchanged"}
       </h3>
       {single && (
         <input
@@ -95,8 +93,7 @@ function Editor({
       </select>
       {!single && (
         <label>
-          <input type="checkbox" name="unassign" /> Unassign if no project
-          chosen
+          <input type="checkbox" name="unassign" /> Unassign if no project chosen
         </label>
       )}
       <input
@@ -136,10 +133,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(15000),
-    ]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     Promise.all([list(query, signal), projectApi.list(signal)])
       .then(([result, names]) => {
         if (controller.signal.aborted) return;
@@ -149,7 +143,11 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
       .catch((reason) => {
         if (!controller.signal.aborted)
           setError(
-            reason instanceof Error ? reason.message : "Could not load clips.",
+            reason instanceof TypeError
+              ? "Server unavailable. Check the API and refresh, or open Audio Library to use this device."
+              : reason instanceof Error
+                ? reason.message
+                : "Could not load clips.",
           );
       })
       .finally(() => {
@@ -183,13 +181,9 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
     }
   }
 
-  function discard(ids: string[]) {
+  async function discard(ids: string[]) {
     if (
-      window.confirm(
-        "Permanently delete " +
-          ids.length +
-          " server audio file(s) and their metadata?",
-      )
+      await confirmAction("Permanently delete " + ids.length + " server audio file(s) and their metadata?")
     ) {
       void run(() => remove(ids));
     }
@@ -202,22 +196,23 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
   }
 
   return (
-    <div className="space-y-4 text-sm">
-      <h2 className="text-3xl font-bold">Server Library</h2>
-      <p>
-        PostgreSQL and server disk · Manage server projects in Game Projects.
-        Your browser library stays separate.
-      </p>
+    <div className="server space-y-4 text-sm">
+      <header className="titlebar">
+        <div>
+          <small>Server · PostgreSQL</small>
+          <h2>Server Library</h2>
+        </div>
+        <button disabled={busy} onClick={() => refresh()}>
+          Refresh
+        </button>
+      </header>
       {busy && <p role="status">Contacting server…</p>}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-950">
           {error}
         </p>
       )}
-      <fieldset
-        disabled={busy}
-        className="min-w-0 space-y-4 disabled:opacity-60"
-      >
+      <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-60">
         <div className={panel}>
           <label className="flex flex-wrap items-center gap-3 font-semibold">
             Upload WAV or MP3 · 25 MiB each
@@ -234,9 +229,6 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
               }}
             />
           </label>
-          <button className="ml-auto underline" onClick={() => refresh()}>
-            Refresh
-          </button>
         </div>
         <datalist id="categories">
           {categories.map((c) => (
@@ -278,11 +270,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
             placeholder="Exact tag"
             maxLength={64}
           />
-          <select
-            className={input}
-            name="projectId"
-            aria-label="Filter project"
-          >
+          <select className={input} name="projectId" aria-label="Filter project">
             <option value="">All projects</option>
             <ProjectOptions projects={projects} />
           </select>
@@ -290,7 +278,7 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
           <button type="reset">Reset</button>
         </form>
         {page && (
-          <>
+          <Deck playback={playback} tracks={page.items.map((a) => ({ src: stream(a.id), name: a.name }))}>
             <div className="flex flex-wrap items-center gap-4">
               <span>
                 {page.total} results · Page {page.page}
@@ -313,18 +301,11 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
                 <>
                   <button
                     className={primary}
-                    onClick={() =>
-                      setEditing(
-                        page.items.filter((a) => selected.includes(a.id)),
-                      )
-                    }
+                    onClick={() => setEditing(page.items.filter((a) => selected.includes(a.id)))}
                   >
                     Edit selected ({selected.length})
                   </button>
-                  <button
-                    className="text-red-600"
-                    onClick={() => discard(selected)}
-                  >
+                  <button className="text-red-600" onClick={() => discard(selected)}>
                     Delete selected
                   </button>
                 </>
@@ -340,51 +321,45 @@ export function ServerLibrary({ playback }: { playback: Playback }) {
               />
             )}
             {!page.items.length && (
-              <p>No clips on this page. Upload audio or reset the filters.</p>
+              <p className="empty surface">No clips on this page. Upload audio or reset the filters.</p>
             )}
             {page.items.map((a) => (
-              <article key={a.id} className={panel}>
+              <article key={a.id} data-selected={selected.includes(a.id)} className={panel}>
                 <input
                   type="checkbox"
                   aria-label={"Select " + a.name}
                   checked={selected.includes(a.id)}
                   onChange={(e) =>
                     setSelected(
-                      e.target.checked
-                        ? [...selected, a.id]
-                        : selected.filter((id) => id !== a.id),
+                      e.target.checked ? [...selected, a.id] : selected.filter((id) => id !== a.id),
                     )
                   }
                 />
-                <div className="min-w-40 flex-1 break-words">
-                  <h3 className="font-bold">{a.name}</h3>
-                  <p>
-                    {a.category} ·{" "}
-                    {projects.find((p) => p.id === a.projectId)?.name ??
-                      "No project"}
-                  </p>
-                  <p className="text-slate-500">
-                    {a.fileName} · {a.tags.join(", ")}
-                  </p>
-                  <p>{a.notes}</p>
+                <AudioPreview name={a.name} src={stream(a.id)} />
+                <div className="serverDetails">
+                  <div>
+                    <h3>{a.name}</h3>
+                    <p>{a.fileName}</p>
+                    {a.notes && <p>{a.notes}</p>}
+                  </div>
+                  <span>{a.category}</span>
+                  <span>{projects.find((p) => p.id === a.projectId)?.name ?? "No project"}</span>
+                  <div className="flex flex-wrap gap-1">
+                    {a.tags.map((t) => (
+                      <span key={t} className="bg-slate-100 px-2 py-1 text-xs text-slate-600">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="w-full sm:w-64">
-                  <AudioPreview
-                    src={stream(a.id)}
-                    playback={playback}
-                    showStatus
-                  />
-                </div>
+
                 <button onClick={() => setEditing([a])}>Edit</button>
-                <button
-                  className="text-red-600"
-                  onClick={() => discard([a.id])}
-                >
+                <button className="text-red-600" onClick={() => discard([a.id])}>
                   Delete
                 </button>
               </article>
             ))}
-          </>
+          </Deck>
         )}
       </fieldset>
     </div>

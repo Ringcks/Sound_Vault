@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/confirmAction";
 import type { UpdateLibrary } from "@/features/library/useLibrary";
 import { useState } from "react";
 export function useProjects(projects: string[], updateLibrary: UpdateLibrary) {
@@ -31,8 +32,8 @@ export function useProjects(projects: string[], updateLibrary: UpdateLibrary) {
       projects.map((name) => (name === oldName ? updatedName : name)),
     );
   }
-  function deleteProject(projectName: string) {
-    const confirmed = window.confirm(
+  async function deleteProject(projectName: string) {
+    const confirmed = await confirmAction(
       `Delete project "${projectName}"? Its audio assets will remain in your library but become Unassigned.`,
     );
     if (!confirmed) {
@@ -40,13 +41,15 @@ export function useProjects(projects: string[], updateLibrary: UpdateLibrary) {
     }
     updateLibrary(
       (current) =>
-        current.map((asset) => (asset.project === projectName ? { ...asset, project: "Unassigned" } : asset)),
+        current.map((asset) =>
+          asset.project === projectName ? { ...asset, project: "Unassigned" } : asset,
+        ),
       projects.filter((name) => name !== projectName),
     );
   }
 
-  function removeAsset(id: number, project: string, name: string) {
-    if (window.confirm(`Remove "${name}" from "${project}"?`)) {
+  async function removeAsset(id: number, project: string, name: string) {
+    if (await confirmAction(`Remove "${name}" from "${project}"?`)) {
       updateLibrary((current) =>
         current.map((asset) => (asset.id === id ? { ...asset, project: "Unassigned" } : asset)),
       );

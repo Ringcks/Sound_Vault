@@ -42,7 +42,7 @@ export function BulkActions({
     setNewProjectName("");
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-indigo-50 px-5 py-4">
+    <div className="bulk">
       <p className="text-sm font-medium text-indigo-900">{selected.size} asset(s) selected</p>
       <div className="flex flex-wrap items-center gap-2">
         <BulkSelect
@@ -57,59 +57,62 @@ export function BulkActions({
           values={[...projects, "Unassigned"]}
           onSelect={bulkAssignProject}
         />
-        {/* New project input and button */}
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={newProjectName}
-            onChange={(event) => setNewProjectName(event.target.value)}
-            placeholder="New project name"
-            className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-          />
-          <button
-            onClick={createAndAssignProject}
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-          >
-            Assign New Project
-          </button>
-        </div>
-        <button
-          onClick={createProject}
-          className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
-        >
-          Create Project
-        </button>
-        <button
-          onClick={() => {
-            const oldName = prompt("Enter the current project name:");
-            if (oldName === null) return;
-            if (!projects.includes(oldName)) {
-              alert("Project not found.");
-              return;
-            }
-            const newName = prompt("Enter the new project name:");
-            if (newName === null) return;
-            renameProject(oldName, newName);
-          }}
-          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Rename Project
-        </button>
-        <button
-          onClick={() => {
-            const projectName = prompt("Enter the project name to delete:");
-            if (projectName === null) return;
-            if (!projects.includes(projectName)) {
-              alert("Project not found.");
-              return;
-            }
-            deleteProject(projectName);
-          }}
-          className="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-        >
-          Delete Project
-        </button>
-        {/* Bulk tag management */}
+        <details>
+          <summary>Project tools</summary>
+          <div className="projectTools">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newProjectName}
+                onChange={(event) => setNewProjectName(event.target.value)}
+                placeholder="New project name"
+                className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+              />
+              <button
+                onClick={createAndAssignProject}
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                Assign New Project
+              </button>
+            </div>
+            <button
+              onClick={createProject}
+              className="rounded-xl border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              Create Project
+            </button>
+            <button
+              onClick={() => {
+                const oldName = prompt("Enter the current project name:");
+                if (oldName === null) return;
+                if (!projects.includes(oldName)) {
+                  alert("Project not found.");
+                  return;
+                }
+                const newName = prompt("Enter the new project name:");
+                if (newName === null) return;
+                renameProject(oldName, newName);
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Rename Project
+            </button>
+            <button
+              onClick={() => {
+                const projectName = prompt("Enter the project name to delete:");
+                if (projectName === null) return;
+                if (!projects.includes(projectName)) {
+                  alert("Project not found.");
+                  return;
+                }
+                deleteProject(projectName);
+              }}
+              className="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+            >
+              Delete Project
+            </button>
+          </div>
+        </details>
         <div className="flex gap-2">
           <input
             type="text"

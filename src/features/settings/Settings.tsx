@@ -14,16 +14,14 @@ export function Settings({
   const { theme, setTheme, playback, setPlayback, resetPlaybackPreferences } = preferences;
   const { volume: playbackVolume, rate: playbackRate, loop: loopByDefault } = playback;
   return (
-    <div>
-      <header className="mb-8">
-        <p className="text-sm text-slate-500">SoundVault / Settings</p>
-
-        <h2 className="mt-1 text-3xl font-bold tracking-tight">Settings</h2>
-        <p className="mt-2 text-slate-500">
-          Manage your workspace appearance, audio defaults, and library data.
-        </p>
+    <div className="settings">
+      <header className="titlebar">
+        <div>
+          <small>Workspace</small>
+          <h2>Settings</h2>
+        </div>
       </header>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div>
@@ -42,7 +40,7 @@ export function Settings({
               aria-pressed={theme === "light"}
               className={`rounded-xl border p-4 text-left transition ${theme === "light" ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-100" : "border-slate-200 hover:border-slate-300"}`}
             >
-              <div className="mb-3 flex h-16 items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
+              <div className="lightSample mb-3 flex h-16 items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
                 <div className="h-full w-5 rounded bg-slate-900" />
                 <div className="flex-1 space-y-2">
                   <div className="h-2 w-2/3 rounded bg-slate-200" />
@@ -128,7 +126,7 @@ export function Settings({
               className="mt-1 h-4 w-4 accent-indigo-600"
             />
             <span>
-              <span className="block text-sm font-medium text-slate-800">Loop audio previews by default</span>
+              <span className="block text-sm font-medium">Loop audio previews by default</span>
               <span className="mt-1 block text-xs text-slate-500">
                 Automatically repeat a preview when it reaches the end.
               </span>
@@ -194,18 +192,6 @@ export function Settings({
             >
               Export metadata
             </button>
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h3 className="text-lg font-bold">About SoundVault</h3>
-          <p className="mt-2 text-sm text-slate-500">
-            A personal audio asset library for organizing and previewing game-development sound effects,
-            ambience, music, and voice assets.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-            <span className="text-xs text-slate-400">Portfolio project</span>
-            <span className="text-xs text-slate-400">Built with Next.js, React, and TypeScript</span>
           </div>
         </section>
       </div>

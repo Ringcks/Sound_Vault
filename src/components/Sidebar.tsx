@@ -1,56 +1,66 @@
+import { useState } from "react";
 import { apiEnabled } from "@/features/projects/projectApi";
-
-const tabs = [
-  { id: "overview", icon: "▦", label: "Overview" },
-  { id: "library", icon: "♫", label: "Audio Library" },
-  { id: "projects", icon: "▧", label: "Game Projects" },
-  { id: "server", icon: "◉", label: "Server Library" },
-  { id: "settings", icon: "⚙", label: "Settings" },
-] as const;
-export type Tab = (typeof tabs)[number]["id"];
-export function Sidebar({
-  activeTab,
-  navigate,
-}: {
-  activeTab: Tab;
-  navigate: (tab: Tab) => void;
-}) {
+import { Icon } from "./Icon";
+const tabs = {
+  overview: "Overview",
+  library: "Audio Library",
+  server: "Server Library",
+  projects: "Game Projects",
+  settings: "Settings",
+};
+export type Tab = keyof typeof tabs;
+export function Sidebar({ activeTab, navigate }: { activeTab: Tab; navigate: (tab: Tab) => void }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [open, setOpen] = useState(false);
   return (
-    <aside className="flex w-full flex-col bg-slate-950 p-5 text-white md:min-h-screen md:w-64 md:shrink-0">
-      <div className="mb-10 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500 text-xl font-bold">
-          S
-        </div>
-        <div>
-          <h1 className="text-lg font-bold">SoundVault</h1>
-          <p className="text-xs text-slate-400">Game audio workspace</p>
-        </div>
+    <aside
+      className={"rail" + (collapsed ? " folded" : "") + (open ? " expanded" : "")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
+      <div className="brand">
+        <span className="mark">
+          <Icon name="library" size={25} />
+        </span>
+        <h1>SoundVault</h1>
+        <button
+          className="collapseBtn"
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <Icon name="panel" />
+        </button>
+        <button
+          className="menuBtn"
+          aria-label="Navigation"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "close" : "menu"} />
+        </button>
       </div>
-      <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
-        Workspace
-      </p>
-      <nav className="space-y-2">
-        {tabs
-          .filter((item) => item.id !== "server" || apiEnabled)
-          .map((item) => (
+      <nav aria-label="Workspace">
+        <small>Workspace</small>
+        {(Object.keys(tabs) as Tab[])
+          .filter((t) => t !== "server" || apiEnabled)
+          .map((t) => (
             <button
-              key={item.id}
-              onClick={() => navigate(item.id)}
-              className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left font-medium transition ${
-                activeTab === item.id
-                  ? "bg-indigo-500 text-white"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
-              }`}
+              key={t}
+              title={tabs[t]}
+              aria-label={tabs[t]}
+              aria-current={activeTab === t ? "page" : undefined}
+              onClick={() => {
+                navigate(t);
+                setOpen(false);
+                window.scrollTo(0, 0);
+              }}
             >
-              <span>{item.icon}</span>
-              {item.label}
+              <Icon name={t} />
+              <span>{tabs[t]}</span>
             </button>
           ))}
       </nav>
-
-      <div className="mt-auto hidden border-t border-slate-800 pt-5 text-sm text-slate-400 md:block">
-        Portfolio project
-      </div>
     </aside>
   );
 }

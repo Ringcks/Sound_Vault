@@ -1,3 +1,4 @@
+import { confirmAction } from "@/components/confirmAction";
 import { useEffect, useState, type FormEvent } from "react";
 import { projectApi, type ApiProject } from "./projectApi";
 
@@ -85,7 +86,7 @@ export function ServerProjects() {
             maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2"
+            className="min-w-0 basis-full sm:flex-1"
           />
           <button className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">
             {editing ? "Save server name" : "Create server project"}
@@ -114,8 +115,8 @@ export function ServerProjects() {
               </button>
               <button
                 className="text-red-500"
-                onClick={() => {
-                  if (window.confirm(`Delete server project "${project.name}"?`)) {
+                onClick={async () => {
+                  if (await confirmAction(`Delete server project "${project.name}"?`)) {
                     void mutate(() => projectApi.remove(project.id));
                   }
                 }}

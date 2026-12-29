@@ -66,6 +66,11 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser integration and end-to-end tests
         run: npm run test:browser -- --reporter=list,github
+      - name: Test browser through Kestrel and PostgreSQL
+        env:
+          SOUNDVAULT_FULL_STACK: "1"
+          SOUNDVAULT_TEST_POSTGRES: Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Username=soundvault_ci;Password=ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: dotnet test backend/SoundVault.slnx -c Release --no-build --filter FullyQualifiedName~BrowserTests
       - name: Save browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v5
@@ -74,3 +79,14 @@ jobs:
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
+      - name: Smoke test local Compose stack
+        env:
+          SV_ADMIN_PASSWORD: ci-admin-${{ github.run_id }}
+          SV_APP_PASSWORD: ci-app-${{ github.run_id }}
+        run: |
+          docker compose config --quiet
+          docker compose build api web
+          docker compose run --build --rm migrate
+          docker compose up -d api web
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:5217/api/assets
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 -o /dev/null http://127.0.0.1:3000/

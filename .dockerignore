@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!next.config.ts
+!tsconfig.json
+!postcss.config.*
+!backend/
+!backend/SoundVault.Api/
+!backend/SoundVault.Api/**/*.cs
+!backend/SoundVault.Api/SoundVault.Api.csproj
+!backend/SoundVault.Api/appsettings.json
+backend/SoundVault.Api/obj/
+backend/SoundVault.Api/bin/
+backend/SoundVault.Api/App_Data/
+**/.env*

@@ -1,120 +1,67 @@
 # SoundVault
 
-**A Game Audio Asset Management Tool**
+SoundVault helps game developers find and audition sound effects while building a game. Import a set of clips, label them by category and project, then search for a detail like “stone” and preview the result without downloading the entire library.
 
-SoundVault is a web-based application designed to help game developers and audio creators organize, preview, and manage their sound effect libraries.
+**Built by [David Teo](https://github.com/Ringcks)** · Next.js, React, TypeScript, Tailwind CSS, ASP.NET Core 10, Entity Framework Core and PostgreSQL 17.
 
-Import a folder's worth of sound effects, tag clips by purpose, and preview them while choosing sounds for a game. Audio stays in your browser.
+## Two ways to use it
 
-## Features
+| | Audio Library | Server Library |
+| --- | --- | --- |
+| Storage | IndexedDB for clips, localStorage for projects and preferences | PostgreSQL for metadata and a private directory for audio |
+| Workflow | Import, preview, bulk edit, export metadata and view dashboard totals | Upload WAV or MP3, stream, seek, search, filter, edit and delete |
+| Projects | Browser projects in Game Projects | Separate server projects in the same tab |
+| Limits | Browser quota and site origin | 25 MiB per upload, 25 results per page, single trusted operator |
 
-### Audio Asset Management
-- Import multiple WAV and MP3 files directly from your computer.
-- Preview audio files in the browser.
-- Search and filter assets by name and category.
-- Edit asset metadata, including names, categories, and tags.
-- Delete individual assets or manage multiple assets at once.
+The libraries are independent. Enabling the API never copies browser data. Only files explicitly selected in Server Library are uploaded. The dashboard and metadata export cover browser data only.
 
-### Bulk Management
-- Select multiple audio assets.
-- Change categories in bulk.
-- Assign assets to game projects.
-- Add tags to multiple assets.
-- Remove a tag from selected assets.
-- Delete selected assets.
+## Run a demo
 
-### Game Project Organization
-- Create, edit, and delete game projects.
-- Organize audio assets by project.
-- View project details and associated assets.
-- Save project information between sessions.
-
-### Dashboard
-- View audio library statistics.
-- Track asset categories and project organization.
-- Access recently added assets.
-
-### Settings and Export
-- Switch between light and dark themes.
-- Set default preview volume, playback speed, and looping.
-- Export project names and asset metadata as JSON. The export excludes audio files and cannot be restored in the app.
-
-## Technologies Used
-
-- **Next.js** – React framework
-- **React** – User interface development
-- **TypeScript** – Type-safe application logic
-- **Tailwind CSS** – Styling and responsive layout
-- **IndexedDB** – Local storage for audio assets
-- **LocalStorage** – Persistent game project data
-- **ASP.NET Core 10** – Optional project and audio REST API with OpenAPI and xUnit tests
-- **PostgreSQL and EF Core** – Persistent server metadata and relationships, with audio files on disk
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 24.x for development and tests (the unit runner loads TypeScript directly)
-- npm (included with Node.js)
-
-### Installation
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/Ringcks/Sound_Vault.git
-   ```
-
-2. Navigate to the project directory:
-
-   ```bash
-   cd Sound_Vault
-   ```
-
-3. Install dependencies:
-
-   ```bash
-   npm ci
-   ```
-
-4. Start the development server:
-
-   ```bash
-   npm run dev
-   ```
-
-5. Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## Optional server API
-
-Browser-only mode remains the default. To try the [ASP.NET Core API](backend/README.md), install the .NET 10 SDK and start the server in one terminal from the repository root.
+For a browser-only demo, install Node.js 24 and run these commands at the repository root with `NEXT_PUBLIC_PROJECT_API_URL` unset.
 
 ```sh
-dotnet run --project backend/SoundVault.Api --no-launch-profile -- --urls http://127.0.0.1:5217
+npm ci
+npm run dev -- --hostname 127.0.0.1
 ```
 
-In a second PowerShell terminal, set the public API origin before starting Next.js. For production builds, set it before `npm run build`.
+Open [SoundVault](http://127.0.0.1:3000). Use the same hostname and port as your original installation to see existing browser data. New libraries start with sample metadata.
+
+For the **full stack**, use Docker Compose v2 with Linux containers. Copy [.env.example](.env.example) to a new untracked `.env` if one does not already exist. Fill both fields with distinct, randomly generated alphanumeric passwords. Keep these values private and stable. For a fresh installation run:
+
+```sh
+docker compose config --quiet
+docker compose run --build --rm migrate
+docker compose up --build -d api web
+```
+
+Visit [127.0.0.1:3000](http://127.0.0.1:3000). Create a server project in **Game Projects**, open **Server Library**, and upload two short WAV files you own. Select both, assign the project and tags, then filter by project. Seek in a preview. Run `docker compose restart api` and refresh once the API is ready to check persistence.
+
+Use `docker compose stop` to pause the stack. Preserve both volumes. See the [operations guide](OPERATIONS.md) for upgrades, backup, recovery and hosting trade-offs. For native development follow the [API setup and database instructions](backend/README.md), then set the public API URL before starting Next.js.
 
 ```powershell
 $env:NEXT_PUBLIC_PROJECT_API_URL = "http://127.0.0.1:5217"
-npm run dev
+npm run dev -- --hostname localhost
 ```
 
-Open **Game Projects → Server projects** at [localhost:3000](http://localhost:3000). This separate list supports creating, renaming, refreshing and deleting projects. Without a database it resets when the API stops. Follow the [PostgreSQL setup](backend/README.md#postgresql-and-audio-storage) for persistent server projects and audio endpoints. The UI sends only server project names and IDs. Local projects, audio and browser preferences stay in the browser. Omit the variable and restart or rebuild to hide the server panel.
+Native development uses [localhost:3000](http://localhost:3000) as the allowed frontend origin. The public API URL is bundled at build time. Never put credentials in it.
 
-## Frontend architecture
+## Architecture
 
-The [workspace](src/app/page.tsx) switches between four views. It keeps the library and editing hooks mounted so search filters, selections and unsaved form values survive tab changes.
+```mermaid
+flowchart LR
+  Next[Next.js] -->|Serves UI| UI[React in the browser]
+  UI -->|Local clips| IDB[(IndexedDB)]
+  UI -->|Preferences and local projects| LS[(localStorage)]
+  UI -->|REST and multipart uploads| API[ASP.NET Core]
+  API -->|HTTP range playback| UI
+  API -->|EF Core and Npgsql| PG[(PostgreSQL)]
+  API -->|UUID file paths| Disk[(Private audio directory)]
+```
 
-| Module | Responsibility |
-| --- | --- |
-| [Library](src/features/library) | Imports, search, asset forms, selection and bulk actions |
-| [Projects](src/features/projects) | Project lists, details and assignment changes |
-| [Dashboard](src/features/dashboard) | Library statistics and recent activity |
-| [Settings](src/features/settings) | Theme, playback defaults and metadata export |
-| [Shared components](src/components) | Sidebar navigation and audio previews |
-
-Asset and project actions send changes to [useLibraryUpdates](src/features/library/useLibrary.ts). It timestamps edits, manages retries and publishes the saved library to the UI after [storage](src/features/library/storage.ts) confirms the write. Unchanged assets keep their object references so the storage layer can skip them.
+- [Browser library](src/features/library) coordinates IndexedDB writes and guards against stale tabs. [Server Library](src/features/server) sends explicit requests without writing API results into local storage. Both use the [same player](src/components/AudioPreview.tsx).
+- [API controllers](backend/SoundVault.Api) validate requests and return Problem Details. [OpenAPI](http://127.0.0.1:5217/openapi/v1.json) is available when running. See the [endpoint tables and examples](backend/README.md#project-contract).
+- [Projects](backend/SoundVault.Api/Data/SoundVaultDb.cs) have many assets. Removing a project clears the reference while keeping its clips. The AssetTags join table links assets and tags. Categories are editable strings.
+- Keeping bytes on disk lets the API serve ranges with bounded memory. The trade-off is coordinated backup and recovery. Bulk metadata changes use a database transaction. Multi-file uploads and deletes run one file at a time and may partially succeed. Refresh before retrying a failed batch.
 
 ## Development checks
 
@@ -151,7 +98,7 @@ Playwright uses one worker, fresh browser contexts and a dedicated server at `12
 
 ### Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatches. One Ubuntu job restores and audits NuGet dependencies, builds and tests the .NET API, checks both npm audit scopes, runs strict ESLint, type checking and unit coverage, builds the app and runs Playwright in Chromium against both servers. NuGet restore warnings and high or critical npm findings fail the job. Browser failures retain traces and screenshots for seven days. The workflow has read-only repository permissions and no deployment step. See [backend verification](backend/README.md#verification) for the integrated test commands.
+[GitHub Actions](.github/workflows/ci.yml) runs on pushes, pull requests and manual dispatches. One Ubuntu job restores and audits NuGet dependencies, builds and tests the .NET API, checks both npm audit scopes, runs strict ESLint, type checking and unit coverage, builds the app and runs Playwright in Chromium against both servers. NuGet restore warnings and high or critical npm findings fail the job. Browser failures retain traces and screenshots for seven days. A separate [full-stack test](tests/full-stack.spec.ts) exercises real Kestrel, PostgreSQL and disk storage. CI also builds and smoke-tests Compose on the disposable runner. The workflow has read-only repository permissions and no deployment step. See [backend verification](backend/README.md#verification) for the integrated test commands.
 
 ### Coverage limits
 
@@ -159,11 +106,11 @@ The suite checks WAV playback and MP3 file selection. MP3 decoding, physical aud
 
 ## Storage and limitations
 
-The browser library is independent of server storage. The REST API can store audio, but the browser does not upload, migrate or synchronize existing libraries.
+The browser library is independent of server storage. Server Library requires the API and PostgreSQL. Without a connection string, only temporary server projects are available.
 
 IndexedDB stores imported audio and asset metadata. Local storage holds the saved project list, theme, and playback preferences.
 
-Libraries are specific to the browser profile and site address, including the port. Clearing site data can erase your library. Keep the original audio files. There is no server backup or cross-device sync.
+Libraries are specific to the browser profile and site address, including the port. Clearing site data can erase your library. Keep the original audio files. Browser clips have no automatic server backup or cross-device sync.
 
 Use a modern browser with IndexedDB, local storage and Web Locks on HTTPS or localhost. Close older versions of SoundVault before editing. The library waits for a successful read before enabling edits. Only new databases receive demo records.
 
@@ -177,12 +124,11 @@ SoundVault was developed as a personal portfolio project to explore web applicat
 
 The project combines my background in game development with my interest in audio organization and software development.
 
-## Future Improvements
+## Next steps
 
-- Audio waveform visualization
-- Advanced audio filtering and sorting
-- Additional audio metadata tools
-- Cloud storage and synchronization
+- Require authentication and enforce ownership on every query and audio stream before shared hosting.
+- Add a portable backup format including audio, with a validated restore preview.
+- Extend playback testing across browsers and codecs.
 
 ## Author
 

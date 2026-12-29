@@ -98,3 +98,15 @@ npm test
 ```
 
 Playwright launches an isolated API process and a production Next.js server. It refuses to reuse existing servers. Without the test flag the browser suite excludes the live API tests. Use a fresh terminal and rebuild without the public URL for browser-only mode.
+
+### Full-stack browser fixture
+
+After the integrated build above, set `SOUNDVAULT_TEST_POSTGRES` to a disposable local instance with database creation rights. Keep the same Next.js build and Playwright installation. Run the following from the repository root with ports 3217 and 5217 free.
+
+```powershell
+$env:SOUNDVAULT_FULL_STACK = "1"
+dotnet test backend/SoundVault.slnx -c Release --no-build --filter FullyQualifiedName~BrowserTests
+Remove-Item Env:SOUNDVAULT_FULL_STACK
+```
+
+The xUnit fixture starts Kestrel against a unique PostgreSQL database and temporary audio folder. It runs Playwright against the production UI, checks playback, seeking, filtering, updates and deletion, then disposes the test resources. The regular API suite separately verifies persistence across API restarts. The browser fixture is opt-in so the API suite can run before Next.js is built.

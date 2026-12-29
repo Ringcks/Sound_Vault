@@ -1,0 +1,51 @@
+x-api: &api
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment:
+    ConnectionStrings__SoundVault: Host=db;Database=soundvault;Username=sv_app
+    PGPASSWORD: ${SV_APP_PASSWORD:?Set SV_APP_PASSWORD in .env}
+    AudioRoot: /library/audio
+    FrontendOrigin: http://127.0.0.1:3000
+    ASPNETCORE_URLS: http://+:8080
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${SV_ADMIN_PASSWORD:?Set SV_ADMIN_PASSWORD in .env}
+      SV_APP_PASSWORD: ${SV_APP_PASSWORD:?Set SV_APP_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  migrate:
+    <<: *api
+    profiles: [tools]
+    command: ["--migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    <<: *api
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - audio:/library
+    ports:
+      - "127.0.0.1:5217:8080"
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres:
+  audio:

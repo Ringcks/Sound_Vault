@@ -13,6 +13,7 @@ public sealed class ProjectTests
     private static WebApplicationFactory<Program> MemoryApp() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseFixtureOwner();
             builder.UseSetting("ConnectionStrings:SoundVault", "");
             builder.UseSetting("FrontendOrigin", "http://localhost:3000");
         });
@@ -21,7 +22,7 @@ public sealed class ProjectTests
     public async Task AudioRequiresPersistentStorage()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/api/assets")).StatusCode);
     }
 
@@ -31,7 +32,7 @@ public sealed class ProjectTests
     public async Task ForeignBrowserOriginCannotCreateProjects()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, Url)
         {
             Content = JsonContent.Create(new { name = "Blocked" })
@@ -47,7 +48,7 @@ public sealed class ProjectTests
     public async Task PreflightOnlyAllowsConfiguredFrontend(string origin, bool allowed)
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         using var request = new HttpRequestMessage(HttpMethod.Options, Url);
         request.Headers.Add("Origin", origin);
         request.Headers.Add("Access-Control-Request-Method", "POST");
@@ -59,7 +60,7 @@ public sealed class ProjectTests
     public async Task MalformedJsonReturnsBadRequest()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         using var body = new StringContent("{", System.Text.Encoding.UTF8, "application/json");
         var response = await client.PostAsync(Url, body);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -82,7 +83,7 @@ public sealed class ProjectTests
     public async Task CreateReadRenameDeleteRoundTrip()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var created = await client.PostAsJsonAsync(Url, new { name = "  Forest " });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var project = await created.Content.ReadFromJsonAsync<Project>();
@@ -114,7 +115,7 @@ public sealed class ProjectTests
     public async Task InvalidNamesReturnValidationDetails(string? name)
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var response = await client.PostAsJsonAsync(Url, new { name });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -127,7 +128,7 @@ public sealed class ProjectTests
     public async Task InvalidOrConflictingRenameDoesNotMutateProject()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var created = await client.PostAsJsonAsync(Url, new { name = "Room" });
         var location = created.Headers.Location;
         var other = await client.PostAsJsonAsync(Url, new { name = "Outside" });
@@ -143,7 +144,7 @@ public sealed class ProjectTests
     public async Task SimultaneousCreatesHaveOneWinner()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var results = await Task.WhenAll(client.PostAsJsonAsync(Url, new { name = "Hall" }),
             client.PostAsJsonAsync(Url, new { name = " HALL " }));
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Created);
@@ -154,7 +155,7 @@ public sealed class ProjectTests
     public async Task OpenApiDescribesAllOperations()
     {
         using var app = MemoryApp();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var spec = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
         var paths = spec.GetProperty("paths");
         var collection = paths.GetProperty(Url);

@@ -1,3 +1,4 @@
+using SoundVault.Api;
 using Microsoft.EntityFrameworkCore;
 using SoundVault.Api.Assets;
 using SoundVault.Api.Data;
@@ -5,6 +6,8 @@ using SoundVault.Api.Projects;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
+builder.Services.AddSingleton<StorageLimit>();
+builder.AddWorkspace();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<StorageErrors>();
@@ -19,13 +22,14 @@ if (persistent)
 }
 else
 {
+    builder.Services.AddDbContext<SoundVaultDb>();
     builder.Services.AddSingleton<IProjectStore, ProjectStore>();
 }
 var frontendOrigin = builder.Configuration["FrontendOrigin"] ?? "http://localhost:3000";
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(frontendOrigin)
     .WithMethods("GET", "POST", "PATCH", "DELETE")
-    .WithHeaders("Content-Type")));
+    .AllowCredentials().WithHeaders("Content-Type", "X-SoundVault")));
 
 var app = builder.Build();
 if (args.Contains("--migrate"))
@@ -35,7 +39,15 @@ if (args.Contains("--migrate"))
     await scope.ServiceProvider.GetRequiredService<SoundVaultDb>().Database.MigrateAsync();
     return;
 }
+if (args.Contains("--bootstrap-owner") || args.Contains("--recover-owner"))
+{
+    await Workspace.BootstrapAsync(app.Services, args.Contains("--recover-owner"));
+    return;
+}
+if (!persistent && !app.Environment.IsDevelopment())
+    throw new InvalidOperationException("PostgreSQL is required outside development.");
 app.UseExceptionHandler();
+app.UseRouting();
 app.UseStatusCodePages();
 app.UseCors();
 // CORS alone does not block form submissions or embedded media requests.
@@ -56,7 +68,7 @@ if (!persistent)
 {
     app.Use(async (context, next) =>
     {
-        if (context.Request.Path.StartsWithSegments("/api/assets"))
+        if (context.Request.Path.StartsWithSegments("/api/assets") || context.Request.Path.StartsWithSegments("/api/account"))
         {
             await Results.Problem(statusCode: 503, title: "Configure PostgreSQL to enable audio assets.")
                 .ExecuteAsync(context);
@@ -65,7 +77,9 @@ if (!persistent)
         await next(context);
     });
 }
-app.MapOpenApi();
+app.ProtectWorkspace();
+app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
+app.MapOpenApi().RequireAuthorization();
 app.MapControllers();
 app.Run();
 

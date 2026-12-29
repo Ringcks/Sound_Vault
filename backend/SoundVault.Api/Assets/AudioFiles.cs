@@ -22,22 +22,44 @@ public sealed class AudioFiles(IConfiguration config, IWebHostEnvironment host, 
             if (!header.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !header.AsSpan(8).SequenceEqual("WAVE"u8))
                 return null;
 
-            var formatFound = false;
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4)) != file.Length - 8) return null;
+            var alignment = 0;
+            var audioFound = false;
             // Scan RIFF chunks without allocating buffers based on untrusted chunk lengths.
             for (var i = 0; i < 256 && stream.Position + 8 <= file.Length; i++)
             {
                 await stream.ReadExactlyAsync(header.AsMemory(0, 8), ct);
                 var size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
                 if (size > file.Length - stream.Position) return null;
-                if (header.AsSpan(0, 4).SequenceEqual("fmt "u8)) formatFound = size >= 16;
-                if (header.AsSpan(0, 4).SequenceEqual("data"u8) && formatFound && size > 0) return "audio/wav";
+                if (header.AsSpan(0, 4).SequenceEqual("fmt "u8))
+                {
+                    if (size < 16 || alignment != 0) return null;
+                    var fmt = new byte[16];
+                    await stream.ReadExactlyAsync(fmt, ct);
+                    var encoding = BinaryPrimitives.ReadUInt16LittleEndian(fmt);
+                    var channels = BinaryPrimitives.ReadUInt16LittleEndian(fmt.AsSpan(2));
+                    var rate = BinaryPrimitives.ReadUInt32LittleEndian(fmt.AsSpan(4));
+                    var bits = BinaryPrimitives.ReadUInt16LittleEndian(fmt.AsSpan(14));
+                    if (encoding is not (1 or 3 or 65534) || channels is < 1 or > 32 ||
+                        rate is < 1000 or > 768000 || bits is not (8 or 16 or 24 or 32 or 64)) return null;
+                    alignment = channels * bits / 8;
+                    if (BinaryPrimitives.ReadUInt16LittleEndian(fmt.AsSpan(12)) != alignment ||
+                        BinaryPrimitives.ReadUInt32LittleEndian(fmt.AsSpan(8)) != rate * alignment) return null;
+                    size -= 16;
+                }
+                else if (header.AsSpan(0, 4).SequenceEqual("data"u8))
+                {
+                    if (alignment == 0 || size == 0 || size % alignment != 0) return null;
+                    audioFound = true;
+                }
                 stream.Seek((long)size + size % 2, SeekOrigin.Current);
             }
-            return null;
+            return audioFound && stream.Position == file.Length ? "audio/wav" : null;
         }
         if (extension != ".mp3") return null;
         if (header.AsSpan(0, 3).SequenceEqual("ID3"u8))
         {
+            if (header[3] is < 2 or > 4) return null;
             var size = 0;
             for (var i = 6; i < 10; i++)
             {
@@ -48,9 +70,19 @@ public sealed class AudioFiles(IConfiguration config, IWebHostEnvironment host, 
             stream.Position = size + 10;
             await stream.ReadExactlyAsync(header.AsMemory(0, 4), ct);
         }
-        var frameLength = Mp3FrameLength(header);
-        var frameStart = stream.Position == 12 ? 0 : stream.Position - 4;
-        return frameLength > 0 && frameStart + frameLength <= file.Length ? "audio/mpeg" : null;
+        var position = stream.Position == 12 ? 0 : stream.Position - 4;
+        for (var frames = 0; frames < 200000; frames++)
+        {
+            var length = Mp3FrameLength(header);
+            if (length <= 0 || position + length > file.Length) return null;
+            position += length;
+            if (position == file.Length) return "audio/mpeg";
+            if (position + 4 > file.Length) return null;
+            stream.Position = position;
+            await stream.ReadExactlyAsync(header.AsMemory(0, 4), ct);
+            if (file.Length - position == 128 && header.AsSpan(0, 3).SequenceEqual("TAG"u8)) return "audio/mpeg";
+        }
+        return null;
     }
 
     private static int Mp3FrameLength(byte[] header)

@@ -1,10 +1,18 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SoundVault.Api.Assets;
 using SoundVault.Api.Projects;
 
 namespace SoundVault.Api.Data;
 
-public sealed class SoundVaultDb(DbContextOptions<SoundVaultDb> options) : DbContext(options)
+public sealed class Member : IdentityUser
+{
+    public required string Access { get; init; }
+    public bool Revoked { get; set; }
+}
+
+public sealed class SoundVaultDb(DbContextOptions<SoundVaultDb> options) : IdentityUserContext<Member>(options)
 {
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<AudioAsset> Assets => Set<AudioAsset>();
@@ -12,6 +20,7 @@ public sealed class SoundVaultDb(DbContextOptions<SoundVaultDb> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        base.OnModelCreating(model);
         var projects = model.Entity<Project>();
         projects.Property(p => p.Name).HasMaxLength(100);
         projects.Property<string>("NormalizedName").HasComputedColumnSql("upper(\"Name\")", stored: true);

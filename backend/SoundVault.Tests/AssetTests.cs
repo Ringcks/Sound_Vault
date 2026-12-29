@@ -12,14 +12,14 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     private const string Url = "/api/assets";
     private const string Projects = "/api/projects";
 
-    private static byte[] Silence()
+    internal static byte[] Silence()
     {
         // 100 ms of unsigned 8-bit mono PCM.
         var header = Convert.FromHexString("524946464403000057415645666D74201000000001000100401F0000401F0000010008006461746120030000");
         return [.. header, .. Enumerable.Repeat((byte)128, 800)];
     }
 
-    private static async Task<HttpResponseMessage> Upload(HttpClient client, string name,
+    internal static async Task<HttpResponseMessage> Upload(HttpClient client, string name,
         byte[]? bytes = null, Guid? project = null)
     {
         using var form = new MultipartFormDataContent();
@@ -45,11 +45,11 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     {
         AssetResponse asset;
         using (var app = fixture.Start())
-        using (var client = app.CreateClient())
+        using (var client = app.WorkspaceClient())
             asset = await Create(client, "door.wav");
 
         using var restarted = fixture.Start();
-        using var api = restarted.CreateClient();
+        using var api = restarted.WorkspaceClient();
         var path = $"{Url}/{asset.Id}";
         var saved = await api.GetFromJsonAsync<AssetResponse>(path);
         Assert.Equal("door.wav", saved?.FileName);
@@ -70,7 +70,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task ProjectRenamesAndDeletionPreserveLinkedAudio()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var created = await client.PostAsJsonAsync(Projects, new { name = "Forest" });
         var project = (await created.Content.ReadFromJsonAsync<Project>())!;
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Projects, new { name = " forest " })).StatusCode);
@@ -90,7 +90,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task BulkEditsAreAtomicAndSearchIsPaged()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var a = await Create(client, "first.wav");
         var b = await Create(client, "second.wav");
         var changes = new { category = "Impact", tags = new[] { "metal", " metal ", "bright" } };
@@ -116,7 +116,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task InvalidInputCannotCreateFiles()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var count = Directory.GetFiles(fixture.Root).Length;
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, "empty.wav", [])).StatusCode);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Upload(client, "fake.mp3")).StatusCode);
@@ -130,7 +130,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task Mp3WithId3HeaderStreamsAndMissingFileDoesNotDeleteMetadata()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         // Empty ID3v2 tag and one synthetic 128 kbps MPEG-1 Layer III frame.
         byte[] frame = [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0xff, 0xfb, 0x90, 0, .. new byte[413]];
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await Upload(client, "short.mp3", frame[..30])).StatusCode);
@@ -150,7 +150,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task UntrustedBrowserFormCannotUpload()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         client.DefaultRequestHeaders.Add("Origin", "https://example.invalid");
         Assert.Equal(HttpStatusCode.Forbidden, (await Upload(client, "untrusted.wav")).StatusCode);
     }
@@ -159,7 +159,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
     public async Task MetadataValidatesBeforeUpdatingAndSupportsExplicitUnassignment()
     {
         using var app = fixture.Start();
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var created = await client.PostAsJsonAsync(Projects, new { name = "Ambience" });
         var project = (await created.Content.ReadFromJsonAsync<Project>())!;
         var asset = await Create(client, "wind.wav", project.Id);
@@ -185,7 +185,7 @@ public sealed class AssetTests(PostgresFixture fixture) : IClassFixture<Postgres
         var blocked = Path.Combine(fixture.Root, "not-a-directory");
         await File.WriteAllTextAsync(blocked, "fixture");
         using var app = fixture.Start(blocked);
-        using var client = app.CreateClient();
+        using var client = app.WorkspaceClient();
         var failure = await Upload(client, "rollback.wav");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, failure.StatusCode);
         Assert.DoesNotContain(blocked, await failure.Content.ReadAsStringAsync());

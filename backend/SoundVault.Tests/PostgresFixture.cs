@@ -43,10 +43,12 @@ public sealed class PostgresFixture : IAsyncLifetime
         await db.Database.MigrateAsync();
     }
 
-    public WebApplicationFactory<Program> Start(string? root = null) =>
+    public WebApplicationFactory<Program> Start(string? root = null, bool realAuth = false, long? quota = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseSetting("ConnectionStrings:SoundVault", connection);
+            if (!realAuth) builder.UseFixtureOwner();
+            if (quota != null) builder.UseSetting("StorageQuotaBytes", quota.ToString());
             builder.UseSetting("AudioRoot", root ?? Root);
             builder.UseSetting("FrontendOrigin", "http://127.0.0.1:3217");
         });

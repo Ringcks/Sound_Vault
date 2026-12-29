@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace SoundVault.Api.Projects;
 
+[Microsoft.AspNetCore.Authorization.Authorize(Roles = "Owner,Editor,Viewer")]
 [ApiController]
 [Route("api/projects")]
 public sealed class ProjectsController(IProjectStore store) : ControllerBase
@@ -18,6 +19,7 @@ public sealed class ProjectsController(IProjectStore store) : ControllerBase
         await store.FindAsync(id) is { } project ? project : NotFound();
 
     /// <summary>Create a project with a unique, case-insensitive name.</summary>
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Owner,Editor")]
     [HttpPost]
     [ProducesResponseType<Project>(201)]
     [ProducesResponseType<ValidationProblemDetails>(400)]
@@ -33,6 +35,7 @@ public sealed class ProjectsController(IProjectStore store) : ControllerBase
     }
 
     /// <summary>Rename a project without changing its ID or creation date.</summary>
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Owner,Editor")]
     [HttpPatch("{id:guid}")]
     [ProducesResponseType<Project>(200)]
     [ProducesResponseType<ValidationProblemDetails>(400)]
@@ -48,6 +51,7 @@ public sealed class ProjectsController(IProjectStore store) : ControllerBase
     }
 
     /// <summary>Remove one server project. Browser libraries are never modified.</summary>
+    [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Owner")]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(204)]
     [ProducesResponseType<ProblemDetails>(404)]
